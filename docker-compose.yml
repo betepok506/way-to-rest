@@ -1,0 +1,25 @@
+services:
+  postgres:
+    build:
+      context: ./docker/postgres
+      dockerfile: Dockerfile
+    image: stoloto-postgres:17-postgis
+    container_name: stoloto-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-stoloto}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stoloto_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-stoloto}
+    ports:
+      # 5433 на хосте: 5432 занят другим проектом (langfuse-postgres)
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-stoloto} -d $${POSTGRES_DB:-stoloto}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:

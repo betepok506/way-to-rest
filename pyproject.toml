@@ -1,0 +1,52 @@
+# RFC-011/RFC-012: конфигурация pytest, coverage, ruff, mypy --strict.
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "-q --cov=app --cov-report=term-missing --cov-fail-under=80"
+filterwarnings = [
+    "ignore::DeprecationWarning:testcontainers.*",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/**/__init__.py"]
+concurrency = ["greenlet"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# fastapi-poc — экспериментальная площадка; wger — эталонный upstream;
+# specs — спецификации (не форматируем); migrations/versions — автогенерация Alembic.
+extend-exclude = ["fastapi-poc", "wger", "specs", "migrations/versions"]
+
+[tool.ruff.lint]
+# RFC-012: набор правил из спецификации.
+select = ["E", "F", "I", "N", "W", "UP", "B", "A", "C4", "RET", "SIM"]
+ignore = ["SIM108"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+files = ["app"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+# Опциональная зависимость: OTLP-экспортёр включается только при наличии endpoint.
+[[tool.mypy.overrides]]
+module = ["opentelemetry.exporter.*"]
+ignore_missing_imports = true

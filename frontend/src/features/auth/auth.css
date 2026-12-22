@@ -1,0 +1,240 @@
+.auth-page {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1.05fr) minmax(420px, 0.95fr);
+  background: var(--bg);
+}
+
+.auth-hero {
+  position: relative;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: clamp(32px, 5vw, 72px);
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(134, 239, 172, 0.2), transparent 30%),
+    radial-gradient(circle at 92% 88%, rgba(56, 189, 248, 0.16), transparent 32%),
+    linear-gradient(145deg, #082d26 0%, #0f4c46 48%, #155e75 100%);
+  color: #ffffff;
+}
+
+.auth-hero::before {
+  position: absolute;
+  top: 18%;
+  right: -18%;
+  z-index: -1;
+  width: min(56vw, 620px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 42px rgba(255, 255, 255, 0.035),
+    0 0 0 84px rgba(255, 255, 255, 0.025);
+  content: '';
+}
+
+.auth-hero-copy {
+  max-width: 620px;
+  margin: auto 0;
+  padding: 48px 0;
+}
+
+.auth-hero-copy h1 {
+  max-width: 13ch;
+  margin: 0;
+  font-size: clamp(2.4rem, 4.8vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.auth-hero-lead {
+  max-width: 48ch;
+  margin: 24px 0 0;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: clamp(1rem, 1.25vw, 1.15rem);
+  line-height: 1.65;
+}
+
+.auth-benefits {
+  display: grid;
+  gap: 12px;
+  margin: 32px 0 0;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.94rem;
+  list-style: none;
+}
+
+.auth-benefits li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.auth-benefits li::before {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #86efac;
+  content: '';
+}
+
+.auth-hero-footer {
+  max-width: 34ch;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.auth-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 5vw, 64px);
+}
+
+.auth-card {
+  width: min(100%, 460px);
+  padding: clamp(24px, 3.5vw, 40px);
+  border: 1px solid rgba(219, 229, 222, 0.9);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: var(--shadow);
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 28px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #edf4ef;
+}
+
+.auth-tab {
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.auth-tab:hover {
+  color: var(--text);
+}
+
+.auth-tab--active {
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(20, 38, 31, 0.08);
+  color: var(--text);
+}
+
+.auth-form {
+  display: grid;
+  gap: 18px;
+}
+
+.auth-form-heading h2 {
+  margin: 0;
+  font-size: clamp(1.55rem, 2.2vw, 1.9rem);
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.auth-form-heading p {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 2px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #1a8a61, #0f684b);
+  box-shadow: 0 12px 24px -14px rgba(15, 104, 75, 0.9);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 800;
+  transition:
+    filter 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.auth-submit:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow: 0 16px 28px -14px rgba(15, 104, 75, 0.95);
+}
+
+.auth-submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+@media (max-width: 960px) {
+  .auth-page {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-hero {
+    min-height: auto;
+    padding: 28px 24px;
+  }
+
+  .auth-hero-copy {
+    padding: 28px 0 0;
+  }
+
+  .auth-hero-copy h1 {
+    max-width: none;
+    font-size: clamp(2rem, 8vw, 3rem);
+  }
+
+  .auth-hero-lead,
+  .auth-benefits,
+  .auth-hero-footer {
+    display: none;
+  }
+
+  .auth-panel {
+    align-items: flex-start;
+    padding: 0 16px 40px;
+  }
+
+  .auth-card {
+    margin-top: -18px;
+    border-radius: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-hero {
+    padding: 22px 18px 38px;
+  }
+
+  .auth-panel {
+    padding: 0 12px 28px;
+  }
+
+  .auth-card {
+    padding: 22px 18px;
+  }
+}

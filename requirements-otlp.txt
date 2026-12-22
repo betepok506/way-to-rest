@@ -1,0 +1,2 @@
+# Опционально: включается, если задан TRACING_OTLP_ENDPOINT.
+opentelemetry-exporter-otlp-proto-http>=1.46.1
