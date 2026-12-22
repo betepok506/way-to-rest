@@ -3,7 +3,7 @@ type LogDetails = Record<string, string | number | boolean | null | undefined>
 
 function emit(level: LogLevel, event: string, details?: LogDetails): void {
   const suffix = details ? ` ${JSON.stringify(details)}` : ''
-  const line = `[stoloto] ${event}${suffix}`
+  const line = `[waytorest] ${event}${suffix}`
   if (level === 'error') {
     console.error(line)
     return

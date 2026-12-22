@@ -15,7 +15,7 @@ export interface TokenPair {
   refresh_expires_at: string
 }
 
-const STORAGE_KEY = 'stoloto.auth.tokens'
+const STORAGE_KEY = 'waytorest.auth.tokens'
 
 let cachedTokens: TokenPair | null | undefined
 

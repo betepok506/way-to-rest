@@ -3,6 +3,7 @@ import { MissingIndicator } from '../../shared/components/MissingIndicator'
 import { clientLogger } from '../../shared/logging/clientLogger'
 import { useAuth } from '../auth/auth-context'
 import { DefaultAvatar } from './components/DefaultAvatar'
+import { republicLabel } from './regionFormat'
 import './profile.css'
 
 interface ProfileLocationState {
@@ -31,6 +32,15 @@ function ProfileValue({ value }: { value: string | null | undefined }) {
       <MissingIndicator />
     </span>
   )
+}
+
+function formatRegion(
+  region: string | null | undefined,
+  republic: string | null | undefined,
+): string | null {
+  const parts = [region?.trim(), republic?.trim() ? republicLabel(republic) : null]
+    .filter((value): value is string => Boolean(value))
+  return parts.length > 0 ? parts.join(', ') : null
 }
 
 export function ProfilePage() {
@@ -95,11 +105,11 @@ export function ProfilePage() {
           </div>
           <div>
             <dt>Регион</dt>
-            <dd><ProfileValue value={profile?.region} /></dd>
-          </div>
-          <div>
-            <dt>Республика</dt>
-            <dd><ProfileValue value={profile?.republic} /></dd>
+            <dd>
+              <ProfileValue
+                value={formatRegion(profile?.region, profile?.republic)}
+              />
+            </dd>
           </div>
           <div>
             <dt>Город</dt>

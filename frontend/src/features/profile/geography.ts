@@ -4,6 +4,7 @@ import {
   REGIONS,
   type GeographyRegionData,
 } from './geography-data'
+import { republicLabel } from './regionFormat'
 
 export const RUSSIA_COUNTRY = 'Россия'
 
@@ -33,20 +34,57 @@ export function isRussianCountry(country: string): boolean {
   )
 }
 
-export function getRegionOptions(current: string): SelectOption[] {
-  const options = REGIONS
-    .filter((region) => !isRepublic(region))
-    .map((region) => ({ value: region.fullname, label: region.fullname }))
-    .sort((left, right) => left.label.localeCompare(right.label, 'ru'))
-  return withEmptyOption(includeCurrent(options, current))
+function subjectOptionValue(region: GeographyRegionData): string {
+  return isRepublic(region)
+    ? `republic:${region.name}`
+    : `region:${region.fullname}`
 }
 
-export function getRepublicOptions(current: string): SelectOption[] {
-  const options = REGIONS
-    .filter(isRepublic)
-    .map((region) => ({ value: region.name, label: region.fullname }))
-    .sort((left, right) => left.label.localeCompare(right.label, 'ru'))
-  return withEmptyOption(includeCurrent(options, current))
+export interface SubjectSelection {
+  kind: 'region' | 'republic'
+  value: string
+}
+
+export function parseSubjectValue(value: string): SubjectSelection | null {
+  if (value.startsWith('republic:')) {
+    return { kind: 'republic', value: value.slice('republic:'.length) }
+  }
+  if (value.startsWith('region:')) {
+    return { kind: 'region', value: value.slice('region:'.length) }
+  }
+  return null
+}
+
+export function subjectValue(region: string, republic: string): string {
+  if (region) {
+    return `region:${region}`
+  }
+  if (republic) {
+    return `republic:${republic}`
+  }
+  return ''
+}
+
+export function getSubjectOptions(
+  currentRegion: string,
+  currentRepublic: string,
+): SelectOption[] {
+  const options = REGIONS.map((region) => ({
+    value: subjectOptionValue(region),
+    label: region.fullname,
+  })).sort((left, right) => left.label.localeCompare(right.label, 'ru'))
+  let result = includeCurrent(options, subjectValue(currentRegion, ''))
+  if (currentRepublic) {
+    result = includeCurrent(
+      result.map((option) =>
+        option.value === `republic:${currentRepublic}`
+          ? { ...option, label: republicLabel(currentRepublic) }
+          : option,
+      ),
+      subjectValue('', currentRepublic),
+    )
+  }
+  return withEmptyOption(result)
 }
 
 function selectedRegions(

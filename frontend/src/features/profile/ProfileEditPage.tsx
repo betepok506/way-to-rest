@@ -6,16 +6,18 @@ import { SelectField } from '../../shared/components/SelectField'
 import { clientLogger } from '../../shared/logging/clientLogger'
 import { mapProfileError } from './profileErrors'
 import {
+  applyRegionSelection,
+  applyRepublicSelection,
   buildProfileUpdate,
   hasProfileChanges,
   profileToFormValues,
 } from './profileForm'
 import {
   getCityOptions,
-  getRegionOptions,
-  getRepublicOptions,
+  getSubjectOptions,
   isRussianCountry,
-  RUSSIA_COUNTRY,
+  parseSubjectValue,
+  subjectValue,
 } from './geography'
 import { getTimeZoneOptions } from './timeZones'
 import type {
@@ -41,19 +43,16 @@ export function ProfileEditPage() {
     [profile?.time_zone],
   )
   const russianLists = isRussianCountry(values.country)
-  const regionOptions = useMemo(
-    () => getRegionOptions(values.region),
-    [values.region],
-  )
-  const republicOptions = useMemo(
-    () => getRepublicOptions(values.republic),
-    [values.republic],
+  const subjectOptions = useMemo(
+    () => getSubjectOptions(values.region, values.republic),
+    [values.region, values.republic],
   )
   const cityOptions = useMemo(
     () => getCityOptions(values.region, values.republic, values.city),
     [values.region, values.republic, values.city],
   )
   const cityLocked = !values.region && !values.republic && !values.city
+  const selectedSubject = subjectValue(values.region, values.republic)
   const updateInput = buildProfileUpdate(values, profile)
   const changed = hasProfileChanges(updateInput)
 
@@ -89,27 +88,31 @@ export function ProfileEditPage() {
     setFormError(null)
   }
 
-  const handleRegionChange = (value: string) => {
-    clientLogger.info('profile.geography_region_changed')
-    setValues((current) => ({
-      ...current,
-      region: value,
-      republic: value ? '' : current.republic,
-      city: value ? '' : current.city,
-      country: value ? RUSSIA_COUNTRY : current.country,
-    }))
+  const handleSubjectChange = (value: string) => {
+    clientLogger.info('profile.geography_subject_changed')
+    const selection = parseSubjectValue(value)
+    setValues((current) => {
+      if (!selection) {
+        return { ...current, region: '', republic: '', city: '' }
+      }
+      return selection.kind === 'republic'
+        ? applyRepublicSelection(current, selection.value)
+        : applyRegionSelection(current, selection.value)
+    })
     clearErrors(['country', 'region', 'republic', 'city'])
   }
 
-  const handleRepublicChange = (value: string) => {
-    clientLogger.info('profile.geography_republic_changed')
-    setValues((current) => ({
-      ...current,
-      republic: value,
-      region: value ? '' : current.region,
-      city: value ? '' : current.city,
-      country: value ? RUSSIA_COUNTRY : current.country,
-    }))
+  const handleManualRegionChange = (value: string) => {
+    clientLogger.info('profile.geography_region_changed')
+    setValues((current) => {
+      const currentDisplayed = current.region || current.republic
+      return {
+        ...current,
+        region: value,
+        republic: '',
+        city: value === currentDisplayed ? current.city : '',
+      }
+    })
     clearErrors(['country', 'region', 'republic', 'city'])
   }
 
@@ -223,23 +226,13 @@ export function ProfileEditPage() {
               <SelectField
                 name="region"
                 label="Регион"
-                value={values.region}
-                onChange={handleRegionChange}
-                options={regionOptions}
-                error={errors.region}
+                value={selectedSubject}
+                onChange={handleSubjectChange}
+                options={subjectOptions}
+                error={errors.region || errors.republic}
+                hint="Область, край, республика или город федерального значения."
                 disabled={submitting}
-                missing={!values.region}
-              />
-              <SelectField
-                name="republic"
-                label="Республика"
-                value={values.republic}
-                onChange={handleRepublicChange}
-                options={republicOptions}
-                error={errors.republic}
-                hint="Если регион является республикой."
-                disabled={submitting}
-                missing={!values.republic}
+                missing={!values.region && !values.republic}
               />
               <SelectField
                 name="city"
@@ -250,7 +243,7 @@ export function ProfileEditPage() {
                 error={errors.city}
                 hint={
                   cityLocked
-                    ? 'Сначала выберите регион или республику.'
+                    ? 'Сначала выберите регион.'
                     : undefined
                 }
                 disabled={submitting || cityLocked}
@@ -262,28 +255,15 @@ export function ProfileEditPage() {
               <FormField
                 name="region"
                 label="Регион"
-                value={values.region}
-                onChange={(value) => updateField('region', value)}
-                error={errors.region}
-                placeholder="Например, Московская область"
+                value={values.region || values.republic}
+                onChange={handleManualRegionChange}
+                error={errors.region || errors.republic}
+                placeholder="Например, Московская область или Татарстан"
                 autoComplete="address-level1"
                 onBlur={() => validateField('region')}
                 disabled={submitting}
                 required={false}
-                missing={!values.region.trim()}
-                maxLength={100}
-              />
-              <FormField
-                name="republic"
-                label="Республика"
-                value={values.republic}
-                onChange={(value) => updateField('republic', value)}
-                error={errors.republic}
-                placeholder="Например, Татарстан"
-                onBlur={() => validateField('republic')}
-                disabled={submitting}
-                required={false}
-                missing={!values.republic.trim()}
+                missing={!values.region.trim() && !values.republic.trim()}
                 maxLength={100}
               />
               <FormField

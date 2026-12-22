@@ -84,7 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     sessionmaker = build_sessionmaker(engine)
 
     app = FastAPI(
-        title="Stoloto API",
+        title="WayToRest API",
         version="0.1.0",
         description="Платформа популяризации спорта: аутентификация, профили, API-ключи.",
         lifespan=lifespan,

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    app_name: str = "stoloto-api"
+    app_name: str = "waytorest-api"
     environment: Literal["development", "staging", "production"] = "development"
 
     database_url: SecretStr

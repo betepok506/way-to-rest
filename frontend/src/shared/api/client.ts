@@ -5,7 +5,7 @@ import {
 } from '../auth/tokenStorage'
 import { clientLogger } from '../logging/clientLogger'
 
-export const AUTH_EXPIRED_EVENT = 'stoloto:auth-expired'
+export const AUTH_EXPIRED_EVENT = 'waytorest:auth-expired'
 
 export type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 

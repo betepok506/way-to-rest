@@ -1,23 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import {
   getCityOptions,
-  getRegionOptions,
-  getRepublicOptions,
+  getSubjectOptions,
   isRussianCountry,
+  parseSubjectValue,
   RUSSIA_COUNTRY,
+  subjectValue,
 } from './geography'
+import { republicLabel } from './regionFormat'
 
 describe('geography', () => {
-  it('разделяет регионы и республики', () => {
-    const regions = getRegionOptions('')
-    const republics = getRepublicOptions('')
+  it('объединяет регионы и республики в один список субъектов', () => {
+    const subjects = getSubjectOptions('', '')
 
-    expect(regions.some((option) => option.value === 'Московская область')).toBe(true)
-    expect(regions.some((option) => option.value === 'Татарстан')).toBe(false)
-    expect(republics.some((option) => option.value === 'Татарстан')).toBe(true)
-    expect(republics.find((option) => option.value === 'Татарстан')?.label).toBe(
+    expect(subjects.some((option) => option.value === 'region:Московская область')).toBe(
+      true,
+    )
+    expect(subjects.some((option) => option.value === 'republic:Татарстан')).toBe(true)
+    expect(subjects.find((option) => option.value === 'republic:Татарстан')?.label).toBe(
       'Республика Татарстан',
     )
+  })
+
+  it('кодирует и разбирает выбранный субъект', () => {
+    expect(subjectValue('Московская область', '')).toBe(
+      'region:Московская область',
+    )
+    expect(subjectValue('', 'Татарстан')).toBe('republic:Татарстан')
+    expect(parseSubjectValue('republic:Татарстан')).toEqual({
+      kind: 'republic',
+      value: 'Татарстан',
+    })
+    expect(republicLabel('Татарстан')).toBe('Республика Татарстан')
   })
 
   it('фильтрует города по выбранному региону', () => {

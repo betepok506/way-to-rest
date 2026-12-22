@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
 
 # Маркер активного Unit of Work в session.info: репозитории внутри UoW
 # работают через savepoint, а коммит/откат выполняет сам UoW.
-UOW_ACTIVE_KEY = "stoloto.uow_active"
+UOW_ACTIVE_KEY = "waytorest.uow_active"
 
 
 def build_engine(database_url: str, *, pool_size: int = 10) -> AsyncEngine:

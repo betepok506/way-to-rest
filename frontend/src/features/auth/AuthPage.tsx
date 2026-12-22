@@ -15,9 +15,9 @@ export function AuthPage({ mode }: AuthPageProps) {
       <section className="auth-hero" aria-labelledby="auth-hero-title">
         <div className="brand brand--inverse">
           <span className="brand-mark" aria-hidden="true">
-            С
+            W
           </span>
-          <span>Столото</span>
+          <span>WayToRest</span>
         </div>
 
         <div className="auth-hero-copy">
@@ -37,7 +37,7 @@ export function AuthPage({ mode }: AuthPageProps) {
         </div>
 
         <p className="auth-hero-footer">
-          Столото — пространство для тех, кто любит движение.
+          WayToRest — пространство для тех, кто любит движение.
         </p>
       </section>
 

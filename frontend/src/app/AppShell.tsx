@@ -30,11 +30,11 @@ export function AppShell() {
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header-inner">
-          <Link to="/profile" className="brand" aria-label="Столото — профиль">
+          <Link to="/profile" className="brand" aria-label="WayToRest — профиль">
             <span className="brand-mark" aria-hidden="true">
-              С
+              W
             </span>
-            <span>Столото</span>
+            <span>WayToRest</span>
           </Link>
 
           <nav className="app-nav" aria-label="Основная навигация">

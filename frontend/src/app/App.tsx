@@ -6,6 +6,7 @@ import { GuestOnly } from '../features/auth/GuestOnly'
 import { RequireAuth } from '../features/auth/RequireAuth'
 import { ProfilePage } from '../features/profile/ProfilePage'
 import { LoadingScreen } from '../shared/components/LoadingScreen'
+import { ErrorBoundary } from '../shared/components/ErrorBoundary'
 import { AppShell } from './AppShell'
 import { RouteLogger } from './RouteLogger'
 
@@ -17,10 +18,11 @@ const ProfileEditPage = lazy(() =>
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <RouteLogger />
-        <Routes>
+    <ErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <RouteLogger />
+          <Routes>
           <Route element={<GuestOnly />}>
             <Route path="/login" element={<AuthPage mode="login" />} />
             <Route path="/register" element={<AuthPage mode="register" />} />
@@ -40,8 +42,9 @@ export default function App() {
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   )
 }

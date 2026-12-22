@@ -1,4 +1,4 @@
-# Stoloto API — платформа популяризации спорта
+# WayToRest API — платформа популяризации спорта
 
 Сервис аутентификации, профилей пользователей, API-ключей и событий на карте.
 Стек: Python 3.12, FastAPI, SQLAlchemy 2.0 (async) + asyncpg, Pydantic V2,
@@ -55,6 +55,8 @@ pytest            # собирает PostGIS-образ при необходи�
 Правила, структура и логика авторизации описаны в
 [frontend/README.md](frontend/README.md).
 Реализованы вход, регистрация, просмотр и редактирование профиля.
+Требования к обработчикам полей —
+[FEAT-007](specs/features/007-web-field-handlers.md).
 
 ```bash
 cd frontend

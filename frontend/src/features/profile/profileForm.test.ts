@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { UserProfile } from '../auth/types'
 import {
+  applyRegionSelection,
+  applyRepublicSelection,
   buildProfileUpdate,
   hasProfileChanges,
   profileToFormValues,
@@ -50,5 +52,27 @@ describe('profileForm', () => {
     const unchanged = buildProfileUpdate(profileToFormValues(profile), profile)
     expect(unchanged).toEqual({})
     expect(hasProfileChanges(unchanged)).toBe(false)
+  })
+
+  it('синхронизирует регион, республику и город', () => {
+    const base = profileToFormValues(profile)
+    const withRegion = applyRegionSelection(
+      { ...base, republic: 'Татарстан', city: 'Казань' },
+      'Московская область',
+    )
+    expect(withRegion).toMatchObject({
+      country: 'Россия',
+      region: 'Московская область',
+      republic: '',
+      city: '',
+    })
+
+    const withRepublic = applyRepublicSelection(withRegion, 'Татарстан')
+    expect(withRepublic).toMatchObject({
+      country: 'Россия',
+      region: '',
+      republic: 'Татарстан',
+      city: '',
+    })
   })
 })

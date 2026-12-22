@@ -4,6 +4,7 @@ import type {
   UserProfile,
 } from '../auth/types'
 import type { ProfileFormValues } from './types'
+import { RUSSIA_COUNTRY } from './geography'
 
 interface ProfileFieldLink {
   formField: keyof ProfileFormValues
@@ -56,4 +57,30 @@ export function buildProfileUpdate(
 
 export function hasProfileChanges(input: UpdateProfileInput): boolean {
   return Object.keys(input).length > 0
+}
+
+export function applyRegionSelection(
+  values: ProfileFormValues,
+  region: string,
+): ProfileFormValues {
+  return {
+    ...values,
+    region,
+    republic: region ? '' : values.republic,
+    city: region ? '' : values.city,
+    country: region ? RUSSIA_COUNTRY : values.country,
+  }
+}
+
+export function applyRepublicSelection(
+  values: ProfileFormValues,
+  republic: string,
+): ProfileFormValues {
+  return {
+    ...values,
+    republic,
+    region: republic ? '' : values.region,
+    city: republic ? '' : values.city,
+    country: republic ? RUSSIA_COUNTRY : values.country,
+  }
 }

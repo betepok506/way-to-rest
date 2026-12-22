@@ -61,7 +61,7 @@ def get_tracer() -> Tracer:
     """Трассер для бизнес-спанов; до configure_tracing() возвращает noop-прокси."""
     if _tracer is not None:
         return _tracer
-    return trace.get_tracer("stoloto.app")
+    return trace.get_tracer("waytorest.app")
 
 
 def current_trace_id() -> str | None:

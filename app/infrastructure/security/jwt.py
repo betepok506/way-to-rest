@@ -20,7 +20,7 @@ from app.infrastructure.logging import get_logger
 logger = get_logger(__name__)
 
 _JWT_ALGORITHM = "RS256"
-_JWT_ISSUER = "stoloto-api"
+_JWT_ISSUER = "waytorest-api"
 _REQUIRED_CLAIMS = ("exp", "iat", "sub", "jti", "token_type", "username")
 
 

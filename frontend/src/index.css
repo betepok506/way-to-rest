@@ -143,6 +143,40 @@ input:focus-visible {
   background: transparent;
 }
 
+.error-fallback {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: center;
+}
+
+.error-fallback h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  letter-spacing: -0.04em;
+}
+
+.error-fallback p:not(.eyebrow) {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.error-fallback button {
+  margin-top: 8px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #1a8a61, #0f684b);
+  color: #ffffff;
+  font-weight: 800;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
