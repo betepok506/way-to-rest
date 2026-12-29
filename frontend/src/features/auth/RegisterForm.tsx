@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect } from 'react'
 import { clientLogger } from '../../shared/logging/clientLogger'
+import { useForm } from '../../shared/forms/useForm'
 import { useAuth } from './auth-context'
 import { mapRegisterError } from './authErrors'
 import { FormField } from '../../shared/components/FormField'
 import { PasswordField } from './components/PasswordField'
-import type { RegisterErrors, RegisterField, RegisterFormValues } from './types'
+import type { RegisterField, RegisterFormValues } from './types'
 import { validateRegister } from './validation'
 
 const EMPTY_VALUES: RegisterFormValues = {
@@ -16,76 +17,36 @@ const EMPTY_VALUES: RegisterFormValues = {
 
 export function RegisterForm() {
   const { register } = useAuth()
-  const [values, setValues] = useState<RegisterFormValues>(EMPTY_VALUES)
-  const [errors, setErrors] = useState<RegisterErrors>({})
-  const [formError, setFormError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-
-  const updateField = (field: RegisterField, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }))
-    setErrors((current) => {
-      const next = { ...current }
-      let changed = false
-      if (next[field]) {
-        delete next[field]
-        changed = true
-      }
-      if (field === 'password' && next.confirmPassword) {
-        delete next.confirmPassword
-        changed = true
-      }
-      if (!changed) {
-        return current
-      }
-      return next
-    })
-    setFormError(null)
-  }
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    clientLogger.info('auth.register_submitted')
-    const nextErrors = validateRegister(values)
-    setErrors(nextErrors)
-    setFormError(null)
-    if (Object.keys(nextErrors).length > 0) {
-      clientLogger.warn('auth.register_validation_failed', {
-        fields: Object.keys(nextErrors).join(','),
-      })
-      return
-    }
-
-    setSubmitting(true)
-    try {
+  const {
+    values,
+    errors,
+    formError,
+    submitting,
+    updateField,
+    validateField,
+    handleSubmit,
+  } = useForm<RegisterFormValues, RegisterField>({
+    initialValues: EMPTY_VALUES,
+    validate: validateRegister,
+    onSubmit: async (current) => {
       await register({
-        username: values.username.trim(),
-        email: values.email.trim(),
-        password: values.password,
+        username: current.username.trim(),
+        email: current.email.trim(),
+        password: current.password,
       })
-    } catch (error) {
-      const mapped = mapRegisterError(error)
-      setErrors(mapped.fieldErrors)
-      setFormError(mapped.message ?? null)
-    } finally {
-      setSubmitting(false)
-    }
-  }
+    },
+    mapError: mapRegisterError,
+    events: {
+      submitted: 'auth.register_submitted',
+      validationFailed: 'auth.register_validation_failed',
+      fieldInvalid: 'auth.register_field_invalid',
+      failed: 'auth.register_failed',
+    },
+  })
 
-  const validateField = (field: RegisterField) => {
-    const next = validateRegister(values)
-    if (next[field]) {
-      clientLogger.warn('auth.register_field_invalid', { field })
-    }
-    setErrors((current) => {
-      const updated = { ...current }
-      if (next[field]) {
-        updated[field] = next[field]
-      } else {
-        delete updated[field]
-      }
-      return updated
-    })
-  }
+  useEffect(() => {
+    clientLogger.info('auth.register_opened')
+  }, [])
 
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
@@ -105,7 +66,7 @@ export function RegisterForm() {
         label="Имя пользователя"
         value={values.username}
         onChange={(value) => updateField('username', value)}
-        onBlur={() => validateField('username')}
+        onBlur={() => validateField(['username'])}
         error={errors.username}
         autoComplete="username"
         autoCapitalize="none"
@@ -124,7 +85,7 @@ export function RegisterForm() {
         inputMode="email"
         value={values.email}
         onChange={(value) => updateField('email', value)}
-        onBlur={() => validateField('email')}
+        onBlur={() => validateField(['email'])}
         error={errors.email}
         autoComplete="email"
         autoCapitalize="none"
@@ -138,8 +99,8 @@ export function RegisterForm() {
         name="password"
         label="Пароль"
         value={values.password}
-        onChange={(value) => updateField('password', value)}
-        onBlur={() => validateField('password')}
+        onChange={(value) => updateField('password', value, ['confirmPassword'])}
+        onBlur={() => validateField(['password'])}
         error={errors.password}
         hint="Минимум 8 символов."
         autoComplete="new-password"
@@ -152,7 +113,7 @@ export function RegisterForm() {
         label="Повторите пароль"
         value={values.confirmPassword}
         onChange={(value) => updateField('confirmPassword', value)}
-        onBlur={() => validateField('confirmPassword')}
+        onBlur={() => validateField(['confirmPassword'])}
         error={errors.confirmPassword}
         autoComplete="new-password"
         disabled={submitting}

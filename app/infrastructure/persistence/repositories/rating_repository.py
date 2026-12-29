@@ -152,6 +152,5 @@ class SqlRatingRepository:
         logger.info(
             "rating_repository.get_position.completed",
             scope=filters.scope.value,
-            found=position is not None,
         )
         return position

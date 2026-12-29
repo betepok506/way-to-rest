@@ -33,18 +33,22 @@ from app.application.use_cases.communities import (
     UpdateCommunityMemberRoleUseCase,
     UpdateCommunityUseCase,
 )
+from app.application.use_cases.event_participants import (
+    JoinEventUseCase,
+    LeaveEventUseCase,
+    ListEventParticipantsUseCase,
+)
 from app.application.use_cases.events import (
     CreateEventUseCase,
     DeleteEventUseCase,
     GetEventUseCase,
-    JoinEventUseCase,
-    LeaveEventUseCase,
-    ListEventParticipantsUseCase,
     ListEventsUseCase,
     UpdateEventUseCase,
 )
+from app.application.use_cases.geocoding import ReverseGeocodeUseCase
 from app.application.use_cases.get_current_user import GetCurrentUserUseCase
 from app.application.use_cases.get_public_profile import GetPublicProfileUseCase
+from app.application.use_cases.health import CheckReadinessUseCase
 from app.application.use_cases.logout_user import LogoutUserUseCase
 from app.application.use_cases.notifications import (
     GetUnreadNotificationCountUseCase,
@@ -52,6 +56,26 @@ from app.application.use_cases.notifications import (
     MarkAllNotificationsReadUseCase,
     MarkNotificationReadUseCase,
     SendEventRemindersUseCase,
+)
+from app.application.use_cases.rankings import (
+    GetRankingMetaUseCase,
+    GetRankingProfileUseCase,
+    ListRankingLeaderboardUseCase,
+)
+from app.application.use_cases.rating_admin import (
+    CreateParticipantCategoryUseCase,
+    CreateRatingTitleUseCase,
+    CreateSportFieldUseCase,
+    DeleteParticipantCategoryUseCase,
+    DeleteRatingTitleUseCase,
+    DeleteSportFieldUseCase,
+    GetAdminOverviewUseCase,
+    ListParticipantCategoriesUseCase,
+    ListRatingTitlesUseCase,
+    ListSportFieldsUseCase,
+    UpdateParticipantCategoryUseCase,
+    UpdateRatingTitleUseCase,
+    UpdateSportFieldUseCase,
 )
 from app.application.use_cases.ratings import (
     GetMyRatingUseCase,
@@ -62,15 +86,21 @@ from app.application.use_cases.register_user import RegisterUserUseCase
 from app.application.use_cases.sport_types import ListSportTypesUseCase
 from app.application.use_cases.update_profile import UpdateProfileUseCase
 from app.application.use_cases.verify_token import VerifyTokenUseCase
+from app.application.use_cases.workout_import import ImportWorkoutUseCase
 from app.application.use_cases.workouts import (
     CreateWorkoutUseCase,
     DeleteWorkoutUseCase,
+    GetWorkoutSummaryUseCase,
     GetWorkoutUseCase,
     ListWorkoutsUseCase,
     UpdateWorkoutUseCase,
 )
 from app.core.exceptions import DomainError
+from app.infrastructure.importers.registry import WorkoutImportParserRegistry
 from app.infrastructure.logging import get_logger
+from app.infrastructure.persistence.repositories.admin_repository import (
+    SqlAdminStatsRepository,
+)
 from app.infrastructure.persistence.repositories.api_key_repository import (
     SqlApiKeyRepository,
 )
@@ -78,8 +108,15 @@ from app.infrastructure.persistence.repositories.community_repository import (
     SqlCommunityRepository,
 )
 from app.infrastructure.persistence.repositories.event_repository import SqlEventRepository
+from app.infrastructure.persistence.repositories.health_repository import SqlDatabaseProbe
 from app.infrastructure.persistence.repositories.notification_repository import (
     SqlNotificationRepository,
+)
+from app.infrastructure.persistence.repositories.ranking_repository import (
+    SqlRankingRepository,
+)
+from app.infrastructure.persistence.repositories.rating_config_repository import (
+    SqlRatingConfigRepository,
 )
 from app.infrastructure.persistence.repositories.rating_repository import SqlRatingRepository
 from app.infrastructure.persistence.repositories.sport_type_repository import (
@@ -191,12 +228,55 @@ async def _resolve_api_key(
 PrincipalDep = Annotated[CurrentPrincipal, Depends(get_current_principal)]
 
 
+def get_admin_principal(
+    principal: PrincipalDep,
+    request: Request,
+) -> CurrentPrincipal:
+    """FEAT-015: доступ к админке коэффициентов только по ADMIN_USERNAMES."""
+    if not request.app.state.settings.is_admin_username(principal.username):
+        logger.warning("auth.admin_required")
+        raise DomainError("ADMIN_REQUIRED", "Требуются права администратора", 403)
+    return principal
+
+
+AdminPrincipalDep = Annotated[CurrentPrincipal, Depends(get_admin_principal)]
+
+
+def get_check_readiness_use_case(request: Request) -> CheckReadinessUseCase:
+    return CheckReadinessUseCase(
+        probe=SqlDatabaseProbe(request.app.state.sessionmaker),
+        logger=logger,
+        timeout_seconds=request.app.state.settings.readiness_check_timeout_seconds,
+    )
+
+
+CheckReadinessUseCaseDep = Annotated[
+    CheckReadinessUseCase,
+    Depends(get_check_readiness_use_case),
+]
+
+
+def get_reverse_geocode_use_case(request: Request) -> ReverseGeocodeUseCase:
+    return ReverseGeocodeUseCase(
+        geocoder=request.app.state.reverse_geocoder,
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+ReverseGeocodeUseCaseDep = Annotated[
+    ReverseGeocodeUseCase,
+    Depends(get_reverse_geocode_use_case),
+]
+
+
 # --- Фабрики use cases (конструкторный DI, RFC-003) ---
 
 
 def get_register_use_case(request: Request, session: SessionDep) -> RegisterUserUseCase:
     return RegisterUserUseCase(
         users=SqlUserRepository(session),
+        categories=SqlRatingConfigRepository(session),
         hasher=request.app.state.password_hasher,
         uow=SqlAlchemyUnitOfWork(session),
         logger=logger,
@@ -262,6 +342,7 @@ VerifyUseCaseDep = Annotated[VerifyTokenUseCase, Depends(get_verify_use_case)]
 def get_current_user_use_case(session: SessionDep) -> GetCurrentUserUseCase:
     return GetCurrentUserUseCase(
         users=SqlUserRepository(session),
+        categories=SqlRatingConfigRepository(session),
         logger=logger,
         tracer=get_tracer(),
     )
@@ -273,6 +354,7 @@ CurrentUserUseCaseDep = Annotated[GetCurrentUserUseCase, Depends(get_current_use
 def get_update_profile_use_case(session: SessionDep) -> UpdateProfileUseCase:
     return UpdateProfileUseCase(
         users=SqlUserRepository(session),
+        categories=SqlRatingConfigRepository(session),
         uow=SqlAlchemyUnitOfWork(session),
         logger=logger,
         tracer=get_tracer(),
@@ -440,6 +522,7 @@ ListSportTypesUseCaseDep = Annotated[
 def get_public_profile_use_case(session: SessionDep) -> GetPublicProfileUseCase:
     return GetPublicProfileUseCase(
         users=SqlUserRepository(session),
+        categories=SqlRatingConfigRepository(session),
         logger=logger,
         tracer=get_tracer(),
     )
@@ -738,6 +821,40 @@ ListWorkoutsUseCaseDep = Annotated[
 ]
 
 
+def get_workout_summary_use_case(session: SessionDep) -> GetWorkoutSummaryUseCase:
+    return GetWorkoutSummaryUseCase(
+        workouts=SqlWorkoutRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+GetWorkoutSummaryUseCaseDep = Annotated[
+    GetWorkoutSummaryUseCase,
+    Depends(get_workout_summary_use_case),
+]
+
+
+def get_import_workout_use_case(
+    request: Request,
+    session: SessionDep,
+) -> ImportWorkoutUseCase:
+    return ImportWorkoutUseCase(
+        workouts=SqlWorkoutRepository(session),
+        uow=SqlAlchemyUnitOfWork(session),
+        parser=WorkoutImportParserRegistry(),
+        logger=logger,
+        tracer=get_tracer(),
+        max_bytes=request.app.state.settings.workout_import_max_bytes,
+    )
+
+
+ImportWorkoutUseCaseDep = Annotated[
+    ImportWorkoutUseCase,
+    Depends(get_import_workout_use_case),
+]
+
+
 def get_update_workout_use_case(session: SessionDep) -> UpdateWorkoutUseCase:
     return UpdateWorkoutUseCase(
         workouts=SqlWorkoutRepository(session),
@@ -795,4 +912,249 @@ def get_my_rating_use_case(session: SessionDep) -> GetMyRatingUseCase:
 GetMyRatingUseCaseDep = Annotated[
     GetMyRatingUseCase,
     Depends(get_my_rating_use_case),
+]
+
+
+# --- FEAT-015: рейтинги и администрирование коэффициентов ---
+
+
+def get_ranking_leaderboard_use_case(
+    request: Request,
+    session: SessionDep,
+) -> ListRankingLeaderboardUseCase:
+    return ListRankingLeaderboardUseCase(
+        rankings=SqlRankingRepository(session),
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+        window_days=request.app.state.settings.rating_window_days,
+    )
+
+
+ListRankingLeaderboardUseCaseDep = Annotated[
+    ListRankingLeaderboardUseCase,
+    Depends(get_ranking_leaderboard_use_case),
+]
+
+
+def get_ranking_profile_use_case(
+    request: Request,
+    session: SessionDep,
+) -> GetRankingProfileUseCase:
+    return GetRankingProfileUseCase(
+        users=SqlUserRepository(session),
+        rankings=SqlRankingRepository(session),
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+        window_days=request.app.state.settings.rating_window_days,
+        history_days=request.app.state.settings.rating_history_days,
+    )
+
+
+GetRankingProfileUseCaseDep = Annotated[
+    GetRankingProfileUseCase,
+    Depends(get_ranking_profile_use_case),
+]
+
+
+def get_ranking_meta_use_case(
+    request: Request,
+    session: SessionDep,
+) -> GetRankingMetaUseCase:
+    return GetRankingMetaUseCase(
+        rankings=SqlRankingRepository(session),
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+        window_days=request.app.state.settings.rating_window_days,
+        history_days=request.app.state.settings.rating_history_days,
+    )
+
+
+GetRankingMetaUseCaseDep = Annotated[
+    GetRankingMetaUseCase,
+    Depends(get_ranking_meta_use_case),
+]
+
+
+def get_admin_overview_use_case(session: SessionDep) -> GetAdminOverviewUseCase:
+    return GetAdminOverviewUseCase(
+        stats=SqlAdminStatsRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+GetAdminOverviewUseCaseDep = Annotated[
+    GetAdminOverviewUseCase,
+    Depends(get_admin_overview_use_case),
+]
+
+
+def get_list_sport_fields_use_case(session: SessionDep) -> ListSportFieldsUseCase:
+    return ListSportFieldsUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+ListSportFieldsUseCaseDep = Annotated[
+    ListSportFieldsUseCase,
+    Depends(get_list_sport_fields_use_case),
+]
+
+
+def get_create_sport_field_use_case(session: SessionDep) -> CreateSportFieldUseCase:
+    return CreateSportFieldUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+CreateSportFieldUseCaseDep = Annotated[
+    CreateSportFieldUseCase,
+    Depends(get_create_sport_field_use_case),
+]
+
+
+def get_update_sport_field_use_case(session: SessionDep) -> UpdateSportFieldUseCase:
+    return UpdateSportFieldUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+UpdateSportFieldUseCaseDep = Annotated[
+    UpdateSportFieldUseCase,
+    Depends(get_update_sport_field_use_case),
+]
+
+
+def get_delete_sport_field_use_case(session: SessionDep) -> DeleteSportFieldUseCase:
+    return DeleteSportFieldUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+DeleteSportFieldUseCaseDep = Annotated[
+    DeleteSportFieldUseCase,
+    Depends(get_delete_sport_field_use_case),
+]
+
+
+def get_list_categories_use_case(session: SessionDep) -> ListParticipantCategoriesUseCase:
+    return ListParticipantCategoriesUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+ListParticipantCategoriesUseCaseDep = Annotated[
+    ListParticipantCategoriesUseCase,
+    Depends(get_list_categories_use_case),
+]
+
+
+def get_create_category_use_case(session: SessionDep) -> CreateParticipantCategoryUseCase:
+    return CreateParticipantCategoryUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+CreateParticipantCategoryUseCaseDep = Annotated[
+    CreateParticipantCategoryUseCase,
+    Depends(get_create_category_use_case),
+]
+
+
+def get_update_category_use_case(session: SessionDep) -> UpdateParticipantCategoryUseCase:
+    return UpdateParticipantCategoryUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+UpdateParticipantCategoryUseCaseDep = Annotated[
+    UpdateParticipantCategoryUseCase,
+    Depends(get_update_category_use_case),
+]
+
+
+def get_delete_category_use_case(session: SessionDep) -> DeleteParticipantCategoryUseCase:
+    return DeleteParticipantCategoryUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+DeleteParticipantCategoryUseCaseDep = Annotated[
+    DeleteParticipantCategoryUseCase,
+    Depends(get_delete_category_use_case),
+]
+
+
+def get_list_rating_titles_use_case(session: SessionDep) -> ListRatingTitlesUseCase:
+    return ListRatingTitlesUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+ListRatingTitlesUseCaseDep = Annotated[
+    ListRatingTitlesUseCase,
+    Depends(get_list_rating_titles_use_case),
+]
+
+
+def get_create_rating_title_use_case(session: SessionDep) -> CreateRatingTitleUseCase:
+    return CreateRatingTitleUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+CreateRatingTitleUseCaseDep = Annotated[
+    CreateRatingTitleUseCase,
+    Depends(get_create_rating_title_use_case),
+]
+
+
+def get_update_rating_title_use_case(session: SessionDep) -> UpdateRatingTitleUseCase:
+    return UpdateRatingTitleUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+UpdateRatingTitleUseCaseDep = Annotated[
+    UpdateRatingTitleUseCase,
+    Depends(get_update_rating_title_use_case),
+]
+
+
+def get_delete_rating_title_use_case(session: SessionDep) -> DeleteRatingTitleUseCase:
+    return DeleteRatingTitleUseCase(
+        config=SqlRatingConfigRepository(session),
+        logger=logger,
+        tracer=get_tracer(),
+    )
+
+
+DeleteRatingTitleUseCaseDep = Annotated[
+    DeleteRatingTitleUseCase,
+    Depends(get_delete_rating_title_use_case),
 ]

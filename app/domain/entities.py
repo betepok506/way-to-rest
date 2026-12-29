@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
@@ -28,6 +29,10 @@ class UserProfile:
     city: str | None
     time_zone: str | None
     updated_at: datetime
+    first_name: str | None = None
+    last_name: str | None = None
+    middle_name: str | None = None
+    category_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +211,20 @@ class WorkoutKind(StrEnum):
 
     RUNNING = "RUNNING"
     GYM = "GYM"
+    CYCLING = "CYCLING"
+    SWIMMING = "SWIMMING"
+    WALKING = "WALKING"
+    HIKING = "HIKING"
+    OTHER = "OTHER"
+
+
+class WorkoutSource(StrEnum):
+    """Источник тренировки."""
+
+    MANUAL = "MANUAL"
+    GPX = "GPX"
+    TCX = "TCX"
+    FIT = "FIT"
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +243,41 @@ class Workout:
     notes: str | None
     created_at: datetime
     updated_at: datetime
+    title: str | None = None
+    source: WorkoutSource = WorkoutSource.MANUAL
+    external_id: str | None = None
+    imported_at: datetime | None = None
+    moving_time_seconds: int | None = None
+    average_heart_rate: int | None = None
+    max_heart_rate: int | None = None
+    elevation_gain_m: float | None = None
+    average_speed_kmh: float | None = None
+    max_speed_kmh: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutSplit:
+    """Сплит тренировки по дистанции."""
+
+    index: int
+    distance_km: float
+    duration_seconds: int
+    pace_seconds_per_km: float | None
+    average_heart_rate: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutTrack:
+    """Трек тренировки: маршрут, сэмплы и сплиты."""
+
+    workout_id: UUID
+    route: list[list[float]]
+    samples: dict[str, list[float | int | None]]
+    splits: list[WorkoutSplit]
+    has_gps: bool
+    point_count: int
+    file_name: str | None
+    created_at: datetime
 
 
 class RatingScope(StrEnum):
@@ -234,3 +288,94 @@ class RatingScope(StrEnum):
     REGION = "region"
     REPUBLIC = "republic"
     COMMUNITY = "community"
+
+
+class RatingMetric(StrEnum):
+    """Параметр тренировки, участвующий в начислении баллов."""
+
+    DURATION_MINUTES = "duration_minutes"
+    MOVING_TIME_SECONDS = "moving_time_seconds"
+    DISTANCE_KM = "distance_km"
+    CALORIES = "calories"
+    AVERAGE_HEART_RATE = "average_heart_rate"
+    MAX_HEART_RATE = "max_heart_rate"
+    ELEVATION_GAIN_M = "elevation_gain_m"
+    AVERAGE_SPEED_KMH = "average_speed_kmh"
+    MAX_SPEED_KMH = "max_speed_kmh"
+    TOTAL_VOLUME_KG = "total_volume_kg"
+
+
+class RatingSport(StrEnum):
+    """Вид для титула: конкретная тренировка или общий рейтинг."""
+
+    ALL = "ALL"
+    RUNNING = "RUNNING"
+    GYM = "GYM"
+    CYCLING = "CYCLING"
+    SWIMMING = "SWIMMING"
+    WALKING = "WALKING"
+    HIKING = "HIKING"
+    OTHER = "OTHER"
+
+
+class AchievementMetric(StrEnum):
+    """Накопленный показатель, по которому выдаётся достижение."""
+
+    TOTAL_WORKOUTS = "total_workouts"
+    TOTAL_DISTANCE_KM = "total_distance_km"
+    TOTAL_DURATION_MINUTES = "total_duration_minutes"
+    TOTAL_CALORIES = "total_calories"
+
+
+@dataclass(frozen=True, slots=True)
+class ParticipantCategory:
+    """Категория участника и её коэффициент к баллам."""
+
+    id: UUID
+    code: str
+    name: str
+    coefficient: Decimal
+    sort_order: int
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SportRatingField:
+    """Поле коэффициента вида тренировки."""
+
+    id: UUID
+    sport: WorkoutKind
+    metric: RatingMetric
+    coefficient: Decimal
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RatingTitle:
+    """Титул рейтинга: порог, название и цвет."""
+
+    id: UUID
+    sport: RatingSport
+    title: str
+    color: str
+    min_points: int
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Achievement:
+    """Определение достижения."""
+
+    id: UUID
+    code: str
+    title: str
+    description: str
+    color: str
+    metric: AchievementMetric
+    threshold: Decimal
+    sort_order: int
+    created_at: datetime
+    updated_at: datetime

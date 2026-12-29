@@ -14,6 +14,7 @@ export interface ApiRequestOptions {
   body?: unknown
   auth?: boolean
   retryOnUnauthorized?: boolean
+  signal?: AbortSignal
 }
 
 export interface ApiErrorInit {
@@ -96,10 +97,18 @@ async function readApiError(response: Response): Promise<ApiError> {
   })
 }
 
-function buildHeaders(includeAuth: boolean, hasBody: boolean): Headers {
+function isFormDataBody(body: unknown): body is FormData {
+  return typeof FormData !== 'undefined' && body instanceof FormData
+}
+
+function buildHeaders(
+  includeAuth: boolean,
+  hasBody: boolean,
+  isFormData: boolean,
+): Headers {
   const headers = new Headers()
   headers.set('Accept', 'application/json')
-  if (hasBody) {
+  if (hasBody && !isFormData) {
     headers.set('Content-Type', 'application/json')
   }
   if (includeAuth) {
@@ -121,14 +130,25 @@ async function sendRequest(
   includeAuth: boolean,
 ): Promise<Response> {
   const hasBody = options.body !== undefined
+  const isFormData = isFormDataBody(options.body)
+  let body: BodyInit | undefined
+  if (options.body !== undefined) {
+    body = isFormDataBody(options.body)
+      ? options.body
+      : JSON.stringify(options.body)
+  }
   try {
     return await fetch(apiUrl(path), {
       method: options.method ?? 'GET',
-      headers: buildHeaders(includeAuth, hasBody),
-      body: hasBody ? JSON.stringify(options.body) : undefined,
+      headers: buildHeaders(includeAuth, hasBody, isFormData),
+      body,
       cache: 'no-store',
+      signal: options.signal,
     })
-  } catch {
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
     throw new ApiError({
       status: 0,
       code: 'NETWORK_ERROR',

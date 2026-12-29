@@ -35,6 +35,21 @@ async def test_unknown_field_forbidden_by_schema(client: AsyncClient, new_user_p
     assert response.json()["error_code"] == "VALIDATION_ERROR"
 
 
+async def test_query_model_coerces_string_and_rejects_unknown_field(
+    client: AsyncClient,
+) -> None:
+    # RFC-003: query-модели намеренно strict=False, но extra="forbid" сохраняется.
+    valid = await client.get("/api/v2/sport-types", params={"limit": "1"})
+    assert valid.status_code == 200, valid.text
+
+    unknown = await client.get(
+        "/api/v2/sport-types",
+        params={"limit": "1", "unexpected": "value"},
+    )
+    assert unknown.status_code == 422, unknown.text
+    assert unknown.json()["error_code"] == "VALIDATION_ERROR"
+
+
 async def test_payload_too_large_unified(
     database_url: str,
     jwt_key_paths: tuple,

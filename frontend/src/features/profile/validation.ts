@@ -6,6 +6,10 @@ const LIMITS: Record<keyof ProfileFormValues, number> = {
   republic: 100,
   city: 100,
   timeZone: 64,
+  lastName: 100,
+  firstName: 100,
+  middleName: 100,
+  category: 32,
 }
 
 function isValidTimeZone(value: string): boolean {
@@ -27,7 +31,7 @@ export function validateProfile(values: ProfileFormValues): ProfileErrors {
   }
 
   const timeZone = values.timeZone.trim()
-  if (timeZone && !isValidTimeZone(timeZone)) {
+  if (timeZone && !isValidTimeZone(timeZone) && !errors.timeZone) {
     errors.timeZone = 'Проверьте часовой пояс. Например, Europe/Moscow.'
   }
 

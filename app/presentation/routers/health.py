@@ -1,14 +1,10 @@
 # RFC-009: health checks — liveness (/health) и readiness (/ready) с реальной проверкой БД.
+# INV-G02/INV-003-01/INV-06-03: роутер тонкий, SQL и таймаут — в use case и адаптере.
 
-import asyncio
-
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
 
-from app.infrastructure.logging import get_logger
-
-logger = get_logger(__name__)
+from app.presentation.api.dependencies import CheckReadinessUseCaseDep
 
 router = APIRouter(tags=["health"])
 
@@ -19,15 +15,10 @@ async def health() -> dict[str, str]:
 
 
 @router.get("/ready", summary="Readiness: БД доступна", response_model=None)
-async def ready(request: Request) -> dict[str, str] | JSONResponse:
-    sessionmaker = request.app.state.sessionmaker
-    try:
-        async with sessionmaker() as session:
-            await asyncio.wait_for(
-                session.execute(text("SELECT 1")),
-                timeout=request.app.state.settings.readiness_check_timeout_seconds,
-            )
-    except Exception:
-        logger.error("ready.db_check_failed", exc_info=True)
+async def ready(
+    use_case: CheckReadinessUseCaseDep,
+) -> dict[str, str] | JSONResponse:
+    result = await use_case.execute()
+    if not result.ready:
         return JSONResponse(status_code=503, content={"status": "unavailable", "database": "error"})
     return {"status": "ok", "database": "up"}

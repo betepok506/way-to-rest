@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.infrastructure.config import Settings, get_settings
+from app.infrastructure.geocoding.nominatim import NominatimReverseGeocoder
 from app.infrastructure.logging import configure_logging, get_logger
 from app.infrastructure.persistence.database import build_engine, build_sessionmaker
 from app.infrastructure.security.api_keys import SecureApiKeyGenerator, Sha256ApiKeyHasher
@@ -23,11 +24,14 @@ from app.presentation.api.idempotency import (
 from app.presentation.api.middleware import RequestContextMiddleware
 from app.presentation.api.rate_limit import RateLimitMiddleware
 from app.presentation.routers import (
+    admin,
     auth,
     communities,
     events,
+    geocoding,
     health,
     notifications,
+    rankings,
     ratings,
     sport_types,
     token,
@@ -50,6 +54,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         cleanup_task.cancel()
         with suppress(asyncio.CancelledError):
             await cleanup_task
+        await app.state.reverse_geocoder.close()
         await app.state.engine.dispose()
         shutdown_tracing()
 
@@ -101,6 +106,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.password_hasher = BcryptPasswordHasher()
     app.state.api_key_generator = SecureApiKeyGenerator()
     app.state.api_key_hasher = Sha256ApiKeyHasher()
+    app.state.reverse_geocoder = NominatimReverseGeocoder(
+        base_url=cfg.geocoder_base_url,
+        proxy=cfg.geocoder_proxy,
+        user_agent=cfg.geocoder_user_agent,
+        timeout_seconds=cfg.geocoder_timeout_seconds,
+        min_interval_seconds=cfg.geocoder_min_interval_seconds,
+        cache_ttl_seconds=cfg.geocoder_cache_ttl_seconds,
+    )
 
     # Middleware: порядок важен. Starlette вставляет каждый add_middleware в начало
     # списка, поэтому последний добавленный — самый внешний.
@@ -113,7 +126,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ttl_hours=cfg.idempotency_ttl_hours,
         required_operations=frozenset(cfg.idempotency_required_paths),
     )
-    app.add_middleware(BodyLimitMiddleware, limit_bytes=cfg.max_body_size_bytes)
+    app.add_middleware(
+        BodyLimitMiddleware,
+        limit_bytes=cfg.max_body_size_bytes,
+        path_limits={"/api/v2/workouts/import": cfg.workout_import_max_bytes},
+    )
     app.add_middleware(
         RateLimitMiddleware,
         default_limit=cfg.rate_limit_per_minute,
@@ -124,7 +141,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=cfg.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Request-ID",
+        ],
     )
     app.add_middleware(RequestContextMiddleware)
 
@@ -135,9 +157,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(token.router)
     app.include_router(user.router)
     app.include_router(events.router)
+    app.include_router(geocoding.router)
     app.include_router(communities.router)
     app.include_router(workouts.router)
     app.include_router(ratings.router)
+    app.include_router(rankings.router)
+    app.include_router(admin.router)
     app.include_router(notifications.router)
     app.include_router(sport_types.router)
     app.include_router(users.router)

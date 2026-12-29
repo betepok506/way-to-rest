@@ -62,7 +62,7 @@ class UpdateCommunityRequest(BaseModel):
 
 
 class CommunityListParams(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", strict=False, str_strip_whitespace=True)
 
     q: str | None = Field(default=None, min_length=1, max_length=100)
     kind: CommunityKind | None = None

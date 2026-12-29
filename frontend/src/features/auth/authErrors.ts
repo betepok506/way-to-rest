@@ -1,4 +1,9 @@
 import { ApiError } from '../../shared/api/client'
+import {
+  fallbackErrorMessage,
+  fieldFromLoc,
+  isRecord,
+} from '../../shared/api/errorDetails'
 import type { LoginField, LoginErrors, RegisterField, RegisterErrors } from './types'
 
 const LOGIN_FIELDS: readonly LoginField[] = ['login', 'password']
@@ -22,10 +27,6 @@ const REGISTER_FIELD_MESSAGES: Partial<Record<RegisterField, string>> = {
   confirmPassword: 'Пароли не совпадают.',
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function isKnownField<Field extends string>(
   value: unknown,
   knownFields: readonly Field[],
@@ -42,21 +43,6 @@ function setFieldMessage<Field extends string>(
   if (isKnownField(field, knownFields)) {
     fieldErrors[field] = message
   }
-}
-
-function fieldFromLoc<Field extends string>(
-  loc: unknown,
-  knownFields: readonly Field[],
-): Field | null {
-  if (!Array.isArray(loc)) {
-    return null
-  }
-  for (const part of [...loc].reverse()) {
-    if (isKnownField(part, knownFields)) {
-      return part
-    }
-  }
-  return null
 }
 
 function mapAuthError<Field extends string>(
@@ -99,7 +85,9 @@ function mapAuthError<Field extends string>(
         if (!isRecord(item)) {
           continue
         }
-        const field = fieldFromLoc(item.loc, knownFields)
+        const field = fieldFromLoc(item.loc, (part) =>
+          isKnownField(part, knownFields) ? part : null,
+        )
         if (field && !fieldErrors[field]) {
           fieldErrors[field] = fieldMessages[field] ?? 'Проверьте значение поля.'
         }
@@ -127,9 +115,10 @@ function mapAuthError<Field extends string>(
     fieldErrors,
     message:
       messageByCode[error.code] ??
-      (error.status >= 500 || error.status === 0
-        ? 'Сервер временно недоступен. Попробуйте позже.'
-        : 'Не удалось выполнить запрос. Попробуйте ещё раз.'),
+      fallbackErrorMessage(
+        error,
+        'Не удалось выполнить запрос. Попробуйте ещё раз.',
+      ),
   }
 }
 

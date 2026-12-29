@@ -1,22 +1,30 @@
 # Application-слой: DTO и команды сценариев использования.
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from app.domain.entities import (
     AccessType,
+    Achievement,
     CommunityKind,
     CommunityRole,
     EventSortField,
     NotificationKind,
+    ParticipantCategory,
     ParticipantStatus,
+    RatingMetric,
     RatingScope,
+    RatingSport,
+    RatingTitle,
     SortOrder,
+    SportRatingField,
     SportType,
     User,
     UserProfile,
     WorkoutKind,
+    WorkoutSource,
 )
 
 
@@ -42,6 +50,35 @@ class UserDTO:
 
 
 @dataclass(frozen=True, slots=True)
+class ParticipantCategoryDTO:
+    id: UUID
+    code: str
+    name: str
+    coefficient: Decimal
+    sort_order: int
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_entity(cls, category: ParticipantCategory) -> "ParticipantCategoryDTO":
+        return cls(
+            id=category.id,
+            code=category.code,
+            name=category.name,
+            coefficient=category.coefficient,
+            sort_order=category.sort_order,
+            created_at=category.created_at,
+            updated_at=category.updated_at,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RatingCategoryDTO:
+    code: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class UserProfileDTO:
     user_id: UUID
     country: str | None
@@ -49,10 +86,18 @@ class UserProfileDTO:
     republic: str | None
     city: str | None
     time_zone: str | None
+    first_name: str | None
+    last_name: str | None
+    middle_name: str | None
+    category: RatingCategoryDTO | None
     updated_at: datetime
 
     @classmethod
-    def from_entity(cls, profile: UserProfile) -> "UserProfileDTO":
+    def from_entity(
+        cls,
+        profile: UserProfile,
+        category: ParticipantCategory | None = None,
+    ) -> "UserProfileDTO":
         return cls(
             user_id=profile.user_id,
             country=profile.country,
@@ -60,6 +105,14 @@ class UserProfileDTO:
             republic=profile.republic,
             city=profile.city,
             time_zone=profile.time_zone,
+            first_name=profile.first_name,
+            last_name=profile.last_name,
+            middle_name=profile.middle_name,
+            category=(
+                RatingCategoryDTO(code=category.code, name=category.name)
+                if category is not None
+                else None
+            ),
             updated_at=profile.updated_at,
         )
 
@@ -126,6 +179,10 @@ class UpdateProfileCommand:
     republic: str | None = None
     city: str | None = None
     time_zone: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    middle_name: str | None = None
+    category: str | None = None
     clear_fields: tuple[str, ...] = ()
 
 
@@ -215,6 +272,11 @@ class SportTypePageDTO:
 
 
 @dataclass(frozen=True, slots=True)
+class ReverseGeocodeDTO:
+    address: str
+
+
+@dataclass(frozen=True, slots=True)
 class EventParticipantPageDTO:
     items: list[EventParticipantDTO]
     next_cursor: str | None
@@ -294,6 +356,11 @@ class PublicUserProfileDTO:
     region: str | None
     republic: str | None
     city: str | None
+    first_name: str | None = None
+    last_name: str | None = None
+    middle_name: str | None = None
+    full_name: str | None = None
+    category: RatingCategoryDTO | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -412,6 +479,16 @@ class WorkoutDTO:
     notes: str | None
     created_at: datetime
     updated_at: datetime
+    title: str | None = None
+    source: WorkoutSource = WorkoutSource.MANUAL
+    external_id: str | None = None
+    imported_at: datetime | None = None
+    moving_time_seconds: int | None = None
+    average_heart_rate: int | None = None
+    max_heart_rate: int | None = None
+    elevation_gain_m: float | None = None
+    average_speed_kmh: float | None = None
+    max_speed_kmh: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -426,6 +503,52 @@ class WorkoutFilters:
     kind: WorkoutKind | None = None
     started_from: datetime | None = None
     started_to: datetime | None = None
+    source: WorkoutSource | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutAggregateDTO:
+    """Строка агрегации: месяц, вид и суммы тренировок пользователя."""
+
+    month: date
+    kind: WorkoutKind
+    workouts_count: int
+    duration_minutes: int
+    distance_km: float
+    calories: int
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutTotalsDTO:
+    workouts_count: int
+    duration_minutes: int
+    distance_km: float
+    calories: int
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutMonthlySummaryDTO:
+    month: str
+    workouts_count: int
+    duration_minutes: int
+    distance_km: float
+    calories: int
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutKindSummaryDTO:
+    kind: WorkoutKind
+    workouts_count: int
+    duration_minutes: int
+    distance_km: float
+    calories: int
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutSummaryDTO:
+    totals: WorkoutTotalsDTO
+    monthly: list[WorkoutMonthlySummaryDTO]
+    kinds: list[WorkoutKindSummaryDTO]
 
 
 @dataclass(frozen=True, slots=True)
@@ -437,6 +560,7 @@ class CreateWorkoutCommand:
     notes: str | None
     distance_km: float | None
     details: dict[str, object]
+    title: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -449,6 +573,75 @@ class UpdateWorkoutCommand:
     distance_km: float | None = None
     details: dict[str, object] | None = None
     fields_set: frozenset[str] = frozenset()
+    title: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutSplitDTO:
+    index: int
+    distance_km: float
+    duration_seconds: int
+    pace_seconds_per_km: float | None
+    average_heart_rate: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutTrackDTO:
+    route: list[list[float]]
+    samples: dict[str, list[float | int | None]]
+    splits: list[WorkoutSplitDTO]
+    has_gps: bool
+    point_count: int
+    file_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutDetailDTO:
+    workout: WorkoutDTO
+    track: WorkoutTrackDTO | None
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedTrackDTO:
+    route: list[list[float]]
+    samples: dict[str, list[float | int | None]]
+    splits: list[WorkoutSplitDTO]
+    has_gps: bool
+    point_count: int
+    warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedWorkoutDTO:
+    kind: WorkoutKind
+    title: str | None
+    started_at: datetime
+    duration_minutes: int
+    moving_time_seconds: int
+    calories: int | None
+    distance_km: float
+    elevation_gain_m: float | None
+    average_heart_rate: int | None
+    max_heart_rate: int | None
+    average_speed_kmh: float | None
+    max_speed_kmh: float | None
+    track: ParsedTrackDTO
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutImportCommand:
+    file_name: str
+    content: bytes
+    title: str | None
+    kind: WorkoutKind | None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkoutImportResultDTO:
+    workout: WorkoutDTO
+    track: WorkoutTrackDTO | None
+    already_imported: bool
+    warnings: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -483,3 +676,178 @@ class MyRatingDTO:
     city_position: int | None
     region_position: int | None
     republic_position: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class RankingFilters:
+    kind: WorkoutKind | None = None
+    category: str | None = None
+    city: str | None = None
+    q: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RatingTitleRefDTO:
+    name: str
+    color: str
+
+
+@dataclass(frozen=True, slots=True)
+class RankingRowDTO:
+    user_id: UUID
+    username: str
+    full_name: str | None
+    city: str | None
+    category: RatingCategoryDTO | None
+    rating: int
+    position: int
+    title: RatingTitleRefDTO | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RankingLeaderboardPageDTO:
+    items: list[RankingRowDTO]
+    next_cursor: str | None
+    has_more: bool
+    window_days: int
+
+
+@dataclass(frozen=True, slots=True)
+class RankingHistoryPointDTO:
+    date: date
+    rating: int
+
+
+@dataclass(frozen=True, slots=True)
+class RatingDailyBaseDTO:
+    date: date
+    base_points: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class AchievementProgressDTO:
+    achievement: Achievement
+    unlocked: bool
+    progress: float
+
+
+@dataclass(frozen=True, slots=True)
+class UserRankingDTO:
+    username: str
+    kind: RatingSport
+    rating: int
+    position: int | None
+    title: RatingTitleRefDTO | None
+    window_days: int
+    history_days: int
+    history: list[RankingHistoryPointDTO]
+    achievements: list[AchievementProgressDTO]
+
+
+@dataclass(frozen=True, slots=True)
+class RankingMetaDTO:
+    categories: list[RatingCategoryDTO]
+    cities: list[str]
+    window_days: int
+    history_days: int
+
+
+@dataclass(frozen=True, slots=True)
+class UserWorkoutTotalsDTO:
+    workouts_count: int
+    distance_km: float
+    duration_minutes: int
+    calories: int
+
+
+@dataclass(frozen=True, slots=True)
+class AdminOverviewDTO:
+    users_count: int
+    active_users_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class SportRatingFieldDTO:
+    id: UUID
+    sport: WorkoutKind
+    metric: RatingMetric
+    coefficient: Decimal
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_entity(cls, field: SportRatingField) -> "SportRatingFieldDTO":
+        return cls(
+            id=field.id,
+            sport=field.sport,
+            metric=field.metric,
+            coefficient=field.coefficient,
+            created_at=field.created_at,
+            updated_at=field.updated_at,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RatingTitleDTO:
+    id: UUID
+    sport: RatingSport
+    title: str
+    color: str
+    min_points: int
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_entity(cls, title: RatingTitle) -> "RatingTitleDTO":
+        return cls(
+            id=title.id,
+            sport=title.sport,
+            title=title.title,
+            color=title.color,
+            min_points=title.min_points,
+            created_at=title.created_at,
+            updated_at=title.updated_at,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CreateSportFieldCommand:
+    sport: WorkoutKind
+    metric: RatingMetric
+    coefficient: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateSportFieldCommand:
+    field_id: UUID
+    coefficient: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class CreateParticipantCategoryCommand:
+    code: str
+    name: str
+    coefficient: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateParticipantCategoryCommand:
+    category_id: UUID
+    name: str | None = None
+    coefficient: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CreateRatingTitleCommand:
+    sport: RatingSport
+    title: str
+    color: str
+    min_points: int
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateRatingTitleCommand:
+    title_id: UUID
+    title: str | None = None
+    color: str | None = None
+    min_points: int | None = None

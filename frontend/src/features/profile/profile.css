@@ -51,6 +51,42 @@
   font-size: 0.92rem;
 }
 
+.profile-fullname {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.public-profile-meta {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.profile-state {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 32px 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.profile-state p {
+  margin: 0;
+}
+
+.profile-state--error {
+  border-color: #e4b4ad;
+  background: #fff6f4;
+  color: #8a2b1f;
+}
+
 .profile-edit-button,
 .profile-save-button,
 .profile-cancel-button {

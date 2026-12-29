@@ -3,12 +3,12 @@
 
 import logging
 import sys
-from collections.abc import Callable, Iterator, MutableMapping
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any
 
 import structlog
 from opentelemetry import trace
+from structlog.typing import EventDict, Processor, WrappedLogger
 
 _RESERVED_KEYS: frozenset[str] = frozenset({"service", "environment", "trace_id", "span_id"})
 
@@ -16,17 +16,15 @@ _configured = False
 
 
 def _drop_reserved_keys(
-    logger: Any, method_name: str, event_dict: MutableMapping[str, Any]
-) -> dict[str, Any]:
+    logger: WrappedLogger, method_name: str, event_dict: EventDict
+) -> EventDict:
     """RFC-001: ключи trace_id/span_id не могут быть перезаписаны извне."""
     for key in _RESERVED_KEYS:
         event_dict.pop(key, None)
     return dict(event_dict)
 
 
-def _add_trace_context(
-    logger: Any, method_name: str, event_dict: MutableMapping[str, Any]
-) -> dict[str, Any]:
+def _add_trace_context(logger: WrappedLogger, method_name: str, event_dict: EventDict) -> EventDict:
     """RFC-001/INV-G07: добавляет trace_id/span_id из текущего спана OTEL."""
     span_context = trace.get_current_span().get_span_context()
     if span_context.is_valid:
@@ -35,7 +33,7 @@ def _add_trace_context(
     return dict(event_dict)
 
 
-def _renderer(environment: str, log_format: str) -> Callable[..., Any]:
+def _renderer(environment: str, log_format: str) -> Processor:
     if log_format == "json" or environment == "production":
         return structlog.processors.JSONRenderer()
     return structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty())

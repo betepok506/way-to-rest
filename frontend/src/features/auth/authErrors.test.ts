@@ -26,6 +26,17 @@ describe('mapLoginError', () => {
     expect(result.message).toContain('соединение')
   })
 
+  it('показывает понятное сообщение для 429', () => {
+    const result = mapLoginError(
+      new ApiError({
+        status: 429,
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'rate limited',
+      }),
+    )
+    expect(result.message).toContain('Слишком много попыток')
+  })
+
   it('не показывает служебное сообщение неизвестной ошибки', () => {
     const result = mapLoginError(
       new ApiError({

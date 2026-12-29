@@ -39,6 +39,10 @@ def _to_domain_profile(orm: UserProfileORM) -> UserProfile:
         city=orm.city,
         time_zone=orm.time_zone,
         updated_at=orm.updated_at,
+        first_name=orm.first_name,
+        last_name=orm.last_name,
+        middle_name=orm.middle_name,
+        category_id=orm.category_id,
     )
 
 
@@ -105,6 +109,10 @@ class SqlUserRepository:
                     republic=profile.republic,
                     city=profile.city,
                     time_zone=profile.time_zone,
+                    first_name=profile.first_name,
+                    last_name=profile.last_name,
+                    middle_name=profile.middle_name,
+                    category_id=profile.category_id,
                 )
             )
 
@@ -145,6 +153,10 @@ class SqlUserRepository:
         republic: str | None = None,
         city: str | None = None,
         time_zone: str | None = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        middle_name: str | None = None,
+        category_id: UUID | None = None,
         clear_fields: frozenset[str] = frozenset(),
     ) -> UserProfile | None:
         logger.info("user_repository.update_profile.entering", user_id=str(user_id))
@@ -168,6 +180,9 @@ class SqlUserRepository:
                 ("republic", republic),
                 ("city", city),
                 ("time_zone", time_zone),
+                ("first_name", first_name),
+                ("last_name", last_name),
+                ("middle_name", middle_name),
             ):
                 if name in clear_fields:
                     setattr(orm, name, None)
@@ -175,6 +190,9 @@ class SqlUserRepository:
                 elif value is not None:
                     setattr(orm, name, value)
                     changes[name] = value
+            if category_id is not None:
+                orm.category_id = category_id
+                changes["category_id"] = str(category_id)
             orm.updated_at = now_utc()
         logger.info(
             "user_repository.update_profile.completed",

@@ -1,0 +1,419 @@
+/* FEAT-015: компоновка профиля по референсу.
+   Профиль слева, сверху справа — тренировки и сводка рейтинга,
+   ниже — большой блок с переключением рейтинга и таблицы. */
+
+.profile-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(228px, 276px) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.profile-sidebar {
+  min-width: 0;
+}
+
+.profile-sidebar-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.profile-sidebar-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 14px;
+  text-align: center;
+}
+
+.profile-sidebar-identity .eyebrow {
+  margin: 6px 0 0;
+}
+
+.profile-sidebar-identity h1 {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.35rem, 2.1vw, 1.7rem);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.profile-sidebar-identity .profile-email,
+.profile-sidebar-identity .profile-fullname {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.profile-sidebar-identity .profile-fullname {
+  font-weight: 600;
+}
+
+.profile-sidebar .profile-edit-button {
+  margin-top: 6px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 0.78rem;
+}
+
+.profile-sidebar-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.profile-sidebar-section h2 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.profile-sidebar-list {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+}
+
+.profile-sidebar-list div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-sidebar-list dt {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.profile-sidebar-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.profile-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.profile-top-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 210px);
+  align-items: stretch;
+  gap: 14px;
+}
+
+.profile-recent-workouts,
+.profile-rating-summary,
+.profile-rating-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.profile-recent-workouts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.profile-rating-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+}
+
+.profile-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-section-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.profile-section-link {
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.profile-section-link:hover {
+  text-decoration: underline;
+}
+
+.profile-section-state {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.profile-section-state--error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--danger);
+}
+
+.profile-retry-button {
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.profile-retry-button:hover {
+  background: var(--bg);
+}
+
+.recent-workouts-list {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow-x: auto;
+  list-style: none;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.recent-workouts-list > li {
+  flex: 0 0 170px;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.recent-workout-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 132px;
+  height: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: inherit;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.recent-workout-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.recent-workout-date {
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.recent-workout-kind {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.recent-workout-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.recent-workout-metrics {
+  display: grid;
+  gap: 3px;
+  margin: auto 0 0;
+  padding-top: 6px;
+}
+
+.recent-workout-metrics div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.recent-workout-metrics dt {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+
+.recent-workout-metrics dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.profile-rating-scope {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.profile-rating-stats {
+  display: grid;
+  margin: 0;
+}
+
+.profile-rating-stats div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+}
+
+.profile-rating-stats div + div {
+  border-top: 1px solid var(--border);
+}
+
+.profile-rating-stats dt {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.profile-rating-stats dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.profile-rating-card {
+  overflow: hidden;
+}
+
+.profile-tabs {
+  display: flex;
+  gap: 16px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.profile-tab {
+  position: relative;
+  flex: none;
+  padding: 11px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.profile-tab:hover {
+  color: var(--text);
+}
+
+.profile-tab[aria-selected='true'] {
+  border-bottom-color: var(--primary);
+  color: var(--primary);
+}
+
+.profile-tab-panel {
+  padding: 14px;
+}
+
+.profile-tab-panel[hidden] {
+  display: none;
+}
+
+.profile-rating-card .rating-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.profile-rating-card .rankings-page--embedded {
+  gap: 10px;
+}
+
+@media (max-width: 980px) {
+  .profile-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-sidebar-card {
+    padding: 14px;
+  }
+}
+
+@media (max-width: 720px) {
+  .profile-top-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .profile-dashboard-grid {
+    gap: 14px;
+  }
+
+  .profile-main {
+    gap: 14px;
+  }
+
+  .profile-tabs {
+    gap: 12px;
+    padding: 0 12px;
+  }
+
+  .profile-tab-panel {
+    padding: 12px;
+  }
+}

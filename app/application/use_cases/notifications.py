@@ -11,19 +11,10 @@ from app.application.pagination import (
     encode_notification_cursor,
 )
 from app.application.ports import NotificationRepository, UnitOfWork
+from app.application.use_cases.common import validate_limit
 from app.core.exceptions import DomainError
 from app.core.time import now_utc
 from app.domain.entities import Notification, NotificationKind
-
-
-def _validate_limit(limit: int) -> None:
-    if not 1 <= limit <= 100:
-        raise DomainError(
-            "VALIDATION_ERROR",
-            "Ошибка валидации данных",
-            422,
-            {"errors": [{"loc": ["query", "limit"], "msg": "Допустимое значение: 1–100"}]},
-        )
 
 
 def _to_dto(notification: Notification) -> NotificationDTO:
@@ -85,7 +76,7 @@ class ListNotificationsUseCase:
         cursor: str | None,
         limit: int,
     ) -> NotificationPageDTO:
-        _validate_limit(limit)
+        validate_limit(limit)
         after = decode_notification_cursor(cursor) if cursor is not None else None
         if after is not None and after.unread_only != unread_only:
             raise DomainError("INVALID_CURSOR", "Неверный курсор", 400)

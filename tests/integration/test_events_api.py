@@ -3,15 +3,22 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import pytest
 import pytest_asyncio
+from geoalchemy2.elements import WKTElement
 from httpx import AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.infrastructure.persistence.repositories.event_repository as event_repository_module
 import app.presentation.api.dependencies as dependencies_module
 from app.core.time import now_utc
-from app.infrastructure.persistence.models import EventParticipantORM, SportTypeORM
+from app.infrastructure.persistence.models import (
+    EventORM,
+    EventParticipantORM,
+    SportTypeORM,
+)
 from tests.conftest import TEST_PASSWORD
 from tests.factories import EventPayloadFactory, RegisterPayloadFactory
 
@@ -287,22 +294,22 @@ async def test_update_event_all_editable_fields(
     now = now_utc()
     starts_at = now + timedelta(days=3)
     ends_at = now + timedelta(days=3, hours=2)
-    payload = {
-        "name": "Обновлённое событие",
-        "description": "Новое описание",
-        "sport_type_id": sport_type_ids["WALKING"],
-        "access_type": "COMPETITION",
-        "starts_at": _iso(starts_at),
-        "ends_at": _iso(ends_at),
-        "time_zone": "Asia/Yekaterinburg",
-        "place_name": "Набережная",
-        "address": "Казань, Набережная улица, 2",
-        "latitude": 55.7963,
-        "longitude": 49.1088,
-        "equipment": "Трек-палки",
-        "restrictions": "Только для подготовленных участников",
-        "max_participants": 5,
-    }
+    payload = EventPayloadFactory.build(
+        name="Обновлённое событие",
+        description="Новое описание",
+        sport_type_id=sport_type_ids["WALKING"],
+        access_type="COMPETITION",
+        starts_at=_iso(starts_at),
+        ends_at=_iso(ends_at),
+        time_zone="Asia/Yekaterinburg",
+        place_name="Набережная",
+        address="Казань, Набережная улица, 2",
+        latitude=55.7963,
+        longitude=49.1088,
+        equipment="Трек-палки",
+        restrictions="Только для подготовленных участников",
+        max_participants=5,
+    )
     response = await client.patch(
         f"/api/v2/events/{created['id']}",
         headers=auth_headers,
@@ -1162,3 +1169,389 @@ async def test_list_events_sort_orders_and_cursor_binding(
     )
     assert changed_filter.status_code == 400
     assert changed_filter.json()["error_code"] == "INVALID_CURSOR"
+
+
+async def test_search_escapes_underscore_like_wildcard(
+    client: AsyncClient,
+    registered_user: dict[str, object],
+    create_event,
+) -> None:
+    token = uuid4().hex[:6]
+    literal = await create_event(name=f"Забег_{token}")
+    wildcard = await create_event(name=f"ЗабегX{token}")
+    scope = {"author_id": registered_user["id"], "limit": 100}
+
+    response = await client.get("/api/v2/events", params={**scope, "q": "_"})
+    assert response.status_code == 200, response.text
+    assert {item["id"] for item in response.json()["items"]} == {literal["id"]}
+    assert wildcard["id"] not in {item["id"] for item in response.json()["items"]}
+
+
+async def test_list_events_unknown_or_inactive_sport_type_returns_empty_page(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    inactive_sport_type = SportTypeORM(
+        id=uuid4(),
+        code=f"INACTIVE_{uuid4().hex[:8]}",
+        name="Отключённый вид спорта",
+        is_active=False,
+        sort_order=999,
+    )
+    db_session.add(inactive_sport_type)
+    await db_session.commit()
+
+    for sport_type_id in (uuid4(), inactive_sport_type.id):
+        response = await client.get(
+            "/api/v2/events",
+            params={"sport_type_id": str(sport_type_id), "limit": 100},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "items": [],
+            "next_cursor": None,
+            "has_more": False,
+        }
+
+
+async def test_anonymous_update_and_delete_event_are_unauthorized(
+    client: AsyncClient,
+    create_event,
+) -> None:
+    event = await create_event()
+    patch = await client.patch(
+        f"/api/v2/events/{event['id']}",
+        json={"name": "Анонимное изменение"},
+    )
+    assert patch.status_code == 401
+    assert patch.json()["error_code"] == "NOT_AUTHENTICATED"
+
+    delete = await client.delete(f"/api/v2/events/{event['id']}")
+    assert delete.status_code == 401
+    assert delete.json()["error_code"] == "NOT_AUTHENTICATED"
+
+    still_there = await client.get(f"/api/v2/events/{event['id']}")
+    assert still_there.status_code == 200
+
+
+async def test_author_can_join_own_event_without_autoparticipation(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    registered_user: dict[str, object],
+    create_event,
+) -> None:
+    event = await create_event()
+    assert event["participants_count"] == 0
+
+    join = await client.post(
+        f"/api/v2/events/{event['id']}/participants",
+        headers=auth_headers,
+    )
+    assert join.status_code == 201, join.text
+    body = join.json()
+    assert body["user_id"] == registered_user["id"]
+    assert body["status"] == "GOING"
+    assert body["participants_count"] == 1
+
+    repeat = await client.post(
+        f"/api/v2/events/{event['id']}/participants",
+        headers=auth_headers,
+    )
+    assert repeat.status_code == 200, repeat.text
+    assert repeat.json()["participants_count"] == 1
+
+
+async def test_event_with_null_capacity_has_no_participant_limit(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    second_user: tuple[dict[str, object], dict[str, str]],
+    third_user: tuple[dict[str, object], dict[str, str]],
+    create_event,
+) -> None:
+    _, second_headers = second_user
+    _, third_headers = third_user
+    event = await create_event(max_participants=None)
+    assert event["max_participants"] is None
+
+    for headers in (auth_headers, second_headers, third_headers):
+        joined = await client.post(
+            f"/api/v2/events/{event['id']}/participants",
+            headers=headers,
+        )
+        assert joined.status_code == 201, joined.text
+
+    participants = await client.get(
+        f"/api/v2/events/{event['id']}/participants",
+        headers=auth_headers,
+        params={"limit": 100},
+    )
+    assert participants.status_code == 200, participants.text
+    assert len(participants.json()["items"]) == 3
+    assert {item["status"] for item in participants.json()["items"]} == {"GOING"}
+
+
+async def test_get_finished_event_by_id(
+    client: AsyncClient,
+    create_event,
+) -> None:
+    now = now_utc()
+    event = await create_event(
+        starts_at=_iso(now - timedelta(days=2)),
+        ends_at=_iso(now - timedelta(days=1)),
+    )
+    fetched = await client.get(f"/api/v2/events/{event['id']}")
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["id"] == event["id"]
+    assert fetched.json()["ends_at"] == event["ends_at"]
+
+
+async def test_list_events_time_filter_boundaries(
+    client: AsyncClient,
+    registered_user: dict[str, object],
+    create_event,
+) -> None:
+    now = now_utc()
+    starts_at = now - timedelta(days=2)
+    ends_at = now - timedelta(days=1)
+    event = await create_event(
+        starts_at=_iso(starts_at),
+        ends_at=_iso(ends_at),
+    )
+    scope = {"author_id": registered_user["id"], "limit": 100}
+
+    async def _listed_ids(**params: object) -> set[str]:
+        response = await client.get("/api/v2/events", params={**scope, **params})
+        assert response.status_code == 200, response.text
+        return {item["id"] for item in response.json()["items"]}
+
+    assert event["id"] not in await _listed_ids()
+    assert event["id"] not in await _listed_ids(time_to=_iso(starts_at))
+    assert event["id"] in await _listed_ids(time_to=_iso(starts_at + timedelta(seconds=1)))
+    assert event["id"] not in await _listed_ids(time_from=_iso(ends_at))
+    assert event["id"] in await _listed_ids(time_from=_iso(ends_at - timedelta(seconds=1)))
+    assert event["id"] in await _listed_ids(
+        time_from=_iso(starts_at - timedelta(hours=1)),
+        time_to=_iso(ends_at + timedelta(hours=1)),
+    )
+
+    invalid = await client.get(
+        "/api/v2/events",
+        params={
+            **scope,
+            "time_from": _iso(ends_at),
+            "time_to": _iso(starts_at),
+        },
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["error_code"] == "VALIDATION_ERROR"
+
+
+async def test_event_mutation_and_participation_logs_without_payload(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    second_user: tuple[dict[str, object], dict[str, str]],
+    sport_type_ids: dict[str, str],
+    monkeypatch,
+) -> None:
+    recorder = RecordingLogger()
+    monkeypatch.setattr(dependencies_module, "logger", recorder)
+    monkeypatch.setattr(event_repository_module, "logger", recorder)
+
+    payload = _event_payload(
+        sport_type_ids["ATHLETICS"],
+        name=f"Секретное событие {uuid4().hex[:6]}",
+        description="Секретное описание",
+        place_name="Секретное место",
+        address="Секретный адрес, 1",
+    )
+    created = await client.post("/api/v2/events", headers=auth_headers, json=payload)
+    assert created.status_code == 201, created.text
+    event_id = created.json()["id"]
+    _, second_headers = second_user
+
+    updated = await client.patch(
+        f"/api/v2/events/{event_id}",
+        headers=auth_headers,
+        json={"name": f"Обновлённое событие {uuid4().hex[:6]}"},
+    )
+    assert updated.status_code == 200, updated.text
+    joined = await client.post(
+        f"/api/v2/events/{event_id}/participants",
+        headers=second_headers,
+    )
+    assert joined.status_code == 201, joined.text
+    participants = await client.get(
+        f"/api/v2/events/{event_id}/participants",
+        headers=auth_headers,
+    )
+    assert participants.status_code == 200, participants.text
+    left = await client.delete(
+        f"/api/v2/events/{event_id}/participants/me",
+        headers=second_headers,
+    )
+    assert left.status_code == 200, left.text
+    deleted = await client.delete(
+        f"/api/v2/events/{event_id}",
+        headers=auth_headers,
+    )
+    assert deleted.status_code == 200, deleted.text
+
+    event_types = [event for event, _ in recorder.entries]
+    expected_events = (
+        "update_event.entering",
+        "update_event.completed",
+        "event_repository.save.entering",
+        "event_repository.save.completed",
+        "join_event.entering",
+        "join_event.completed",
+        "event_repository.save_participant.entering",
+        "event_repository.save_participant.completed",
+        "list_event_participants.entering",
+        "list_event_participants.completed",
+        "leave_event.entering",
+        "leave_event.completed",
+        "delete_event.entering",
+        "delete_event.completed",
+        "event_repository.delete.entering",
+        "event_repository.delete.completed",
+    )
+    for expected in expected_events:
+        assert expected in event_types
+    assert event_types.index("update_event.entering") < event_types.index("update_event.completed")
+    assert event_types.index("join_event.entering") < event_types.index("join_event.completed")
+    assert event_types.index("leave_event.entering") < event_types.index("leave_event.completed")
+    assert event_types.index("delete_event.entering") < event_types.index("delete_event.completed")
+
+    forbidden_keys = {
+        "q",
+        "name",
+        "description",
+        "place_name",
+        "address",
+        "equipment",
+        "restrictions",
+        "latitude",
+        "longitude",
+        "min_latitude",
+        "min_longitude",
+        "max_latitude",
+        "max_longitude",
+        "cursor",
+    }
+    for _, fields in recorder.entries:
+        assert forbidden_keys.isdisjoint(fields.keys())
+
+
+async def test_event_db_constraints_reject_invalid_rows(
+    isolated_sessionmaker: async_sessionmaker[AsyncSession],
+    registered_user: dict[str, object],
+    sport_type_ids: dict[str, str],
+) -> None:
+    user_id = UUID(str(registered_user["id"]))
+    sport_type_id = UUID(sport_type_ids["ATHLETICS"])
+    now = now_utc()
+    invalid_rows: list[dict[str, object]] = [
+        {
+            "name": "Нулевой максимум",
+            "starts_at": now + timedelta(days=1),
+            "ends_at": now + timedelta(days=1, hours=1),
+            "max_participants": 0,
+        },
+        {
+            "name": "Завершение раньше старта",
+            "starts_at": now + timedelta(days=1, hours=1),
+            "ends_at": now + timedelta(days=1),
+            "max_participants": 10,
+        },
+        {
+            "name": "Неверная доступность",
+            "starts_at": now + timedelta(days=1),
+            "ends_at": now + timedelta(days=1, hours=1),
+            "max_participants": 10,
+            "access_type": "UNKNOWN",
+        },
+    ]
+    for row in invalid_rows:
+        async with isolated_sessionmaker() as session:
+            session.add(
+                EventORM(
+                    id=uuid4(),
+                    author_id=user_id,
+                    name=str(row["name"]),
+                    description="Проверка ограничения БД",
+                    sport_type_id=sport_type_id,
+                    access_type=str(row.get("access_type", "OPEN")),
+                    starts_at=row["starts_at"],  # type: ignore[arg-type]
+                    ends_at=row["ends_at"],  # type: ignore[arg-type]
+                    time_zone=None,
+                    place_name=None,
+                    address="Москва, Спортивная улица, 1",
+                    latitude=55.7558,
+                    longitude=37.6173,
+                    location=WKTElement("POINT(37.6173 55.7558)", srid=4326),
+                    equipment=None,
+                    restrictions=None,
+                    max_participants=row["max_participants"],  # type: ignore[arg-type]
+                    community_id=None,
+                )
+            )
+            with pytest.raises(IntegrityError):
+                await session.flush()
+            await session.rollback()
+
+
+EVENT_FIELD_MAX_LENGTHS: tuple[tuple[str, int], ...] = (
+    ("name", 150),
+    ("description", 2000),
+    ("time_zone", 64),
+    ("place_name", 200),
+    ("address", 500),
+    ("equipment", 1000),
+    ("restrictions", 1000),
+)
+
+
+async def test_event_field_limits_reject_overlong_values(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    sport_type_ids: dict[str, str],
+    create_event,
+) -> None:
+    created = await create_event()
+    for field, limit in EVENT_FIELD_MAX_LENGTHS:
+        overlong = "я" * (limit + 1)
+
+        create_response = await client.post(
+            "/api/v2/events",
+            headers=auth_headers,
+            json=_event_payload(sport_type_ids["ATHLETICS"], **{field: overlong}),
+        )
+        assert create_response.status_code == 422, (field, create_response.text)
+        assert create_response.json()["error_code"] == "VALIDATION_ERROR"
+
+        update_response = await client.patch(
+            f"/api/v2/events/{created['id']}",
+            headers=auth_headers,
+            json={field: overlong},
+        )
+        assert update_response.status_code == 422, (field, update_response.text)
+        assert update_response.json()["error_code"] == "VALIDATION_ERROR"
+
+
+async def test_event_field_limits_accept_boundary_values(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    sport_type_ids: dict[str, str],
+) -> None:
+    at_limit = {
+        field: "я" * limit for field, limit in EVENT_FIELD_MAX_LENGTHS if field != "time_zone"
+    }
+    response = await client.post(
+        "/api/v2/events",
+        headers=auth_headers,
+        json=_event_payload(sport_type_ids["ATHLETICS"], **at_limit),
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    for field, value in at_limit.items():
+        assert body[field] == value

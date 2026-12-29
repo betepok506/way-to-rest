@@ -1,4 +1,9 @@
 import { ApiError } from '../../shared/api/client'
+import {
+  fallbackErrorMessage,
+  fieldFromLoc,
+  isRecord,
+} from '../../shared/api/errorDetails'
 import type { ProfileErrors, ProfileField } from './types'
 
 const API_FIELD_TO_FORM: Record<string, ProfileField> = {
@@ -7,6 +12,10 @@ const API_FIELD_TO_FORM: Record<string, ProfileField> = {
   republic: 'republic',
   city: 'city',
   time_zone: 'timeZone',
+  first_name: 'firstName',
+  last_name: 'lastName',
+  middle_name: 'middleName',
+  category: 'category',
 }
 
 const FIELD_MESSAGES: Record<ProfileField, string> = {
@@ -15,22 +24,10 @@ const FIELD_MESSAGES: Record<ProfileField, string> = {
   republic: 'Проверьте название республики.',
   city: 'Проверьте название города.',
   timeZone: 'Выберите корректный часовой пояс.',
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-function fieldFromLoc(loc: unknown): ProfileField | null {
-  if (!Array.isArray(loc)) {
-    return null
-  }
-  for (const part of [...loc].reverse()) {
-    if (typeof part === 'string' && part in API_FIELD_TO_FORM) {
-      return API_FIELD_TO_FORM[part] ?? null
-    }
-  }
-  return null
+  lastName: 'Проверьте фамилию.',
+  firstName: 'Проверьте имя.',
+  middleName: 'Проверьте отчество.',
+  category: 'Выберите категорию из списка.',
 }
 
 export function mapProfileError(error: unknown): {
@@ -58,7 +55,10 @@ export function mapProfileError(error: unknown): {
         if (!isRecord(item)) {
           continue
         }
-        const field = fieldFromLoc(item.loc)
+        const field = fieldFromLoc(
+          item.loc,
+          (part) => API_FIELD_TO_FORM[part] ?? null,
+        )
         if (field && !fieldErrors[field]) {
           fieldErrors[field] = FIELD_MESSAGES[field]
         }
@@ -84,8 +84,9 @@ export function mapProfileError(error: unknown): {
     fieldErrors,
     message:
       messageByCode[error.code] ??
-      (error.status >= 500 || error.status === 0
-        ? 'Сервер временно недоступен. Попробуйте позже.'
-        : 'Не удалось сохранить профиль. Попробуйте ещё раз.'),
+      fallbackErrorMessage(
+        error,
+        'Не удалось сохранить профиль. Попробуйте ещё раз.',
+      ),
   }
 }

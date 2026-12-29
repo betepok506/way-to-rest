@@ -9,7 +9,7 @@ from app.domain.entities import NotificationKind
 
 
 class NotificationListParams(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=False)
 
     unread_only: bool = False
     limit: int = Field(default=20, ge=1, le=100)

@@ -7,6 +7,13 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class CategoryRefResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    code: str
+    name: str
+
+
 class UserProfileResponse(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
@@ -16,6 +23,10 @@ class UserProfileResponse(BaseModel):
     republic: str | None
     city: str | None
     time_zone: str | None
+    first_name: str | None
+    last_name: str | None
+    middle_name: str | None
+    category: CategoryRefResponse | None
     updated_at: datetime
 
 
@@ -35,6 +46,7 @@ class CurrentUserResponse(BaseModel):
 
     user: UserResponse
     profile: UserProfileResponse
+    is_admin: bool
 
 
 class UpdateProfileRequest(BaseModel):
@@ -45,9 +57,22 @@ class UpdateProfileRequest(BaseModel):
     republic: str | None = Field(default=None, max_length=100)
     city: str | None = Field(default=None, max_length=100)
     time_zone: str | None = Field(default=None, max_length=64)
-    clear_fields: list[Literal["country", "region", "republic", "city", "time_zone"]] = Field(
-        default_factory=list
-    )
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
+    middle_name: str | None = Field(default=None, max_length=100)
+    category: str | None = Field(default=None, max_length=32)
+    clear_fields: list[
+        Literal[
+            "country",
+            "region",
+            "republic",
+            "city",
+            "time_zone",
+            "first_name",
+            "last_name",
+            "middle_name",
+        ]
+    ] = Field(default_factory=list)
 
 
 class ApiKeyResponse(BaseModel):
@@ -83,3 +108,8 @@ class PublicUserProfileResponse(BaseModel):
     region: str | None
     republic: str | None
     city: str | None
+    first_name: str | None
+    last_name: str | None
+    middle_name: str | None
+    full_name: str | None
+    category: CategoryRefResponse | None

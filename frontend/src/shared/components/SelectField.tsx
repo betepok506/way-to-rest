@@ -12,6 +12,7 @@ export interface SelectFieldProps {
   label: string
   value: string
   onChange: (value: string) => void
+  onBlur?: () => void
   options: readonly SelectOption[]
   error?: string
   hint?: string
@@ -24,6 +25,7 @@ export function SelectField({
   label,
   value,
   onChange,
+  onBlur,
   options,
   error,
   hint,
@@ -50,6 +52,7 @@ export function SelectField({
           name={name}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          onBlur={onBlur}
           className="field-input"
           disabled={disabled}
           aria-invalid={error ? true : undefined}

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  findSubjectSelection,
   getCityOptions,
   getSubjectOptions,
+  isCityValidForSubject,
   isRussianCountry,
   parseSubjectValue,
   RUSSIA_COUNTRY,
@@ -27,6 +29,7 @@ describe('geography', () => {
       'region:Московская область',
     )
     expect(subjectValue('', 'Татарстан')).toBe('republic:Татарстан')
+    expect(subjectValue('Татарстан', '')).toBe('republic:Татарстан')
     expect(parseSubjectValue('republic:Татарстан')).toEqual({
       kind: 'republic',
       value: 'Татарстан',
@@ -57,5 +60,19 @@ describe('geography', () => {
     expect(isRussianCountry(RUSSIA_COUNTRY)).toBe(true)
     expect(isRussianCountry('')).toBe(true)
     expect(isRussianCountry('Казахстан')).toBe(false)
+  })
+
+  it('проверяет город относительно выбранного субъекта', () => {
+    expect(isCityValidForSubject('Кировская область', '', 'Советск')).toBe(true)
+    expect(isCityValidForSubject('Кировская область', '', 'Казань')).toBe(false)
+    expect(isCityValidForSubject('', 'Татарстан', 'Казань')).toBe(true)
+  })
+
+  it('находит ручной регион как республику из справочника', () => {
+    expect(findSubjectSelection('Татарстан', '')).toEqual({
+      kind: 'republic',
+      value: 'Татарстан',
+    })
+    expect(findSubjectSelection('Неизвестный регион', '')).toBeNull()
   })
 })

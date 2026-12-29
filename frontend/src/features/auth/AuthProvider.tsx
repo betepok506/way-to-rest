@@ -29,6 +29,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   )
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         clientLogger.warn('auth.session.expired')
         setUser(null)
         setProfile(null)
+        setIsAdmin(false)
         setStatus('unauthenticated')
       }
     }
@@ -53,6 +55,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             clientLogger.info('auth.session.restore_completed')
             setUser(current.user)
             setProfile(current.profile)
+            setIsAdmin(Boolean(current.is_admin))
             setStatus('authenticated')
           }
         })
@@ -62,6 +65,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             tokenStorage.clear()
             setUser(null)
             setProfile(null)
+            setIsAdmin(false)
             setStatus('unauthenticated')
           }
         })
@@ -81,14 +85,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
       const current = await authApi.me()
       setUser(current.user)
       setProfile(current.profile)
+      setIsAdmin(Boolean(current.is_admin))
       setStatus('authenticated')
       clientLogger.info('auth.login_completed')
     } catch (error) {
       tokenStorage.clear()
       setUser(null)
       setProfile(null)
+      setIsAdmin(false)
       setStatus('unauthenticated')
-      logClientError('auth.login_failed', error)
       throw error
     }
   }, [])
@@ -96,13 +101,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const register = useCallback(
     async (input: RegisterInput) => {
       clientLogger.info('auth.register_started')
-      try {
-        await authApi.register(input)
-        clientLogger.info('auth.register_completed')
-      } catch (error) {
-        logClientError('auth.register_failed', error)
-        throw error
-      }
+      await authApi.register(input)
+      clientLogger.info('auth.register_completed')
       try {
         await login({ login: input.username, password: input.password })
       } catch {
@@ -112,7 +112,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
           message:
             'Аккаунт создан, но автоматический вход не удался. Попробуйте войти вручную.',
         })
-        logClientError('auth.register_failed', error)
         throw error
       }
     },
@@ -132,6 +131,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       tokenStorage.clear()
       setUser(null)
       setProfile(null)
+      setIsAdmin(false)
       setStatus('unauthenticated')
       clientLogger.info('auth.logout_completed')
     }
@@ -139,19 +139,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const updateProfile = useCallback(async (input: UpdateProfileInput) => {
     clientLogger.info('profile.update_started')
-    try {
-      const updated = await authApi.updateProfile(input)
-      setProfile(updated)
-      clientLogger.info('profile.update_completed')
-    } catch (error) {
-      logClientError('profile.update_failed', error)
-      throw error
-    }
+    const updated = await authApi.updateProfile(input)
+    setProfile(updated)
+    clientLogger.info('profile.update_completed')
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, profile, login, register, updateProfile, logout }),
-    [status, user, profile, login, register, updateProfile, logout],
+    () => ({ status, user, profile, isAdmin, login, register, updateProfile, logout }),
+    [status, user, profile, isAdmin, login, register, updateProfile, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

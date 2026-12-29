@@ -42,25 +42,30 @@ export function AuthPage({ mode }: AuthPageProps) {
       </section>
 
       <section className="auth-panel" aria-label="Авторизация">
-        <div className="auth-card">
-          <nav className="auth-tabs" aria-label="Способ входа">
-            <Link
-              to="/login"
-              className={isLogin ? 'auth-tab auth-tab--active' : 'auth-tab'}
-              aria-current={isLogin ? 'page' : undefined}
-            >
-              Вход
-            </Link>
-            <Link
-              to="/register"
-              className={!isLogin ? 'auth-tab auth-tab--active' : 'auth-tab'}
-              aria-current={!isLogin ? 'page' : undefined}
-            >
-              Регистрация
-            </Link>
-          </nav>
+        <div className="auth-panel-stack">
+          <div className="auth-card">
+            <nav className="auth-tabs" aria-label="Способ входа">
+              <Link
+                to="/login"
+                className={isLogin ? 'auth-tab auth-tab--active' : 'auth-tab'}
+                aria-current={isLogin ? 'page' : undefined}
+              >
+                Вход
+              </Link>
+              <Link
+                to="/register"
+                className={!isLogin ? 'auth-tab auth-tab--active' : 'auth-tab'}
+                aria-current={!isLogin ? 'page' : undefined}
+              >
+                Регистрация
+              </Link>
+            </nav>
 
-          {isLogin ? <LoginForm /> : <RegisterForm />}
+            {isLogin ? <LoginForm /> : <RegisterForm />}
+          </div>
+          <Link to="/map" className="auth-map-link">
+            Смотреть карту событий без входа
+          </Link>
         </div>
       </section>
     </main>

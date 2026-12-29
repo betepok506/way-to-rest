@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect } from 'react'
 import { clientLogger } from '../../shared/logging/clientLogger'
+import { useForm } from '../../shared/forms/useForm'
 import { useAuth } from './auth-context'
 import { mapLoginError } from './authErrors'
 import { FormField } from '../../shared/components/FormField'
 import { PasswordField } from './components/PasswordField'
-import type { LoginErrors, LoginField, LoginFormValues } from './types'
+import type { LoginField, LoginFormValues } from './types'
 import { validateLogin } from './validation'
 
 const EMPTY_VALUES: LoginFormValues = {
@@ -14,67 +15,35 @@ const EMPTY_VALUES: LoginFormValues = {
 
 export function LoginForm() {
   const { login } = useAuth()
-  const [values, setValues] = useState<LoginFormValues>(EMPTY_VALUES)
-  const [errors, setErrors] = useState<LoginErrors>({})
-  const [formError, setFormError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-
-  const updateField = (field: LoginField, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }))
-    setErrors((current) => {
-      if (!current[field]) {
-        return current
-      }
-      const next = { ...current }
-      delete next[field]
-      return next
-    })
-    setFormError(null)
-  }
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    clientLogger.info('auth.login_submitted')
-    const nextErrors = validateLogin(values)
-    setErrors(nextErrors)
-    setFormError(null)
-    if (Object.keys(nextErrors).length > 0) {
-      clientLogger.warn('auth.login_validation_failed', {
-        fields: Object.keys(nextErrors).join(','),
-      })
-      return
-    }
-
-    setSubmitting(true)
-    try {
+  const {
+    values,
+    errors,
+    formError,
+    submitting,
+    updateField,
+    validateField,
+    handleSubmit,
+  } = useForm<LoginFormValues, LoginField>({
+    initialValues: EMPTY_VALUES,
+    validate: validateLogin,
+    onSubmit: async (current) => {
       await login({
-        login: values.login.trim(),
-        password: values.password,
+        login: current.login.trim(),
+        password: current.password,
       })
-    } catch (error) {
-      const mapped = mapLoginError(error)
-      setErrors(mapped.fieldErrors)
-      setFormError(mapped.message ?? null)
-    } finally {
-      setSubmitting(false)
-    }
-  }
+    },
+    mapError: mapLoginError,
+    events: {
+      submitted: 'auth.login_submitted',
+      validationFailed: 'auth.login_validation_failed',
+      fieldInvalid: 'auth.login_field_invalid',
+      failed: 'auth.login_failed',
+    },
+  })
 
-  const validateField = (field: LoginField) => {
-    const next = validateLogin(values)
-    if (next[field]) {
-      clientLogger.warn('auth.login_field_invalid', { field })
-    }
-    setErrors((current) => {
-      const updated = { ...current }
-      if (next[field]) {
-        updated[field] = next[field]
-      } else {
-        delete updated[field]
-      }
-      return updated
-    })
-  }
+  useEffect(() => {
+    clientLogger.info('auth.login_opened')
+  }, [])
 
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
@@ -94,7 +63,7 @@ export function LoginForm() {
         label="Логин или email"
         value={values.login}
         onChange={(value) => updateField('login', value)}
-        onBlur={() => validateField('login')}
+        onBlur={() => validateField(['login'])}
         error={errors.login}
         autoComplete="username"
         autoCapitalize="none"
@@ -110,7 +79,7 @@ export function LoginForm() {
         label="Пароль"
         value={values.password}
         onChange={(value) => updateField('password', value)}
-        onBlur={() => validateField('password')}
+        onBlur={() => validateField(['password'])}
         error={errors.password}
         autoComplete="current-password"
         disabled={submitting}

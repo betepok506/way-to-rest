@@ -30,20 +30,29 @@ extend-exclude = ["fastapi-poc", "wger", "specs", "migrations/versions"]
 
 [tool.ruff.lint]
 # RFC-012: набор правил из спецификации.
-select = ["E", "F", "I", "N", "W", "UP", "B", "A", "C4", "RET", "SIM"]
+# T20 — print(), ASYNC — блокирующие вызовы в async, DTZ — naive datetime (INV-G05/G06/G17).
+select = ["E", "F", "I", "N", "W", "UP", "B", "A", "C4", "RET", "SIM", "T20", "ASYNC", "DTZ"]
 ignore = ["SIM108"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
+# CLI-скрипт проверки спецификаций печатает отчёт в stdout.
+"scripts/check_specs.py" = ["T20"]
 
 [tool.mypy]
 strict = true
+disallow_any_explicit = true
 python_version = "3.12"
 plugins = ["pydantic.mypy"]
 files = ["app"]
 
 [[tool.mypy.overrides]]
 module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+# FEAT-014: библиотеки разбора FIT/XML без типовых заглушек.
+[[tool.mypy.overrides]]
+module = ["fitdecode.*", "defusedxml.*"]
 ignore_missing_imports = true
 
 # Опциональная зависимость: OTLP-экспортёр включается только при наличии endpoint.

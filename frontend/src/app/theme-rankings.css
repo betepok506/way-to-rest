@@ -1,0 +1,224 @@
+/* FEAT-015: светлая тема рейтинговых экранов.
+   Палитра вдохновлена референсом: светлый серый фон, белые карточки,
+   приглушённые подписи и синий акцент. Тёмная тема для тренировок
+   добавляется отдельно. */
+
+.theme-rankings {
+  --rank-bg: #f4f5f7;
+  --rank-surface: #ffffff;
+  --rank-surface-soft: #f8f9fb;
+  --rank-surface-hover: #f1f3f7;
+  --rank-text: #1f2430;
+  --rank-text-muted: #667085;
+  --rank-border: #e6e8ee;
+  --rank-border-strong: #d5d9e2;
+  --rank-accent: #2563eb;
+  --rank-accent-dark: #1d4ed8;
+  --rank-accent-soft: #eef4ff;
+  --rank-accent-border: #c7d9fb;
+  --rank-danger: #b42318;
+  --rank-danger-soft: #fef3f2;
+  --rank-danger-border: #f1c4bf;
+  --rank-chart-line: #4a8ff0;
+  --rank-shadow:
+    0 16px 36px -26px rgba(22, 30, 50, 0.35),
+    0 4px 14px -10px rgba(22, 30, 50, 0.12);
+
+  --bg: var(--rank-bg);
+  --surface: var(--rank-surface);
+  --text: var(--rank-text);
+  --text-muted: var(--rank-text-muted);
+  --border: var(--rank-border);
+  --border-strong: var(--rank-border-strong);
+  --primary: var(--rank-accent);
+  --primary-dark: var(--rank-accent-dark);
+  --primary-soft: var(--rank-accent-soft);
+  --focus: var(--rank-accent);
+  --danger: var(--rank-danger);
+  --danger-soft: var(--rank-danger-soft);
+  --shadow: var(--rank-shadow);
+
+  color: var(--rank-text);
+}
+
+/* Оболочка приложения на рейтинговых и профильных маршрутах. */
+.app-shell.theme-rankings {
+  background:
+    radial-gradient(circle at 88% 8%, rgba(205, 218, 245, 0.42), transparent 27%),
+    var(--rank-bg);
+}
+
+.app-shell.theme-rankings .app-header {
+  border-bottom-color: var(--rank-border);
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.app-shell.theme-rankings .brand-mark {
+  background: linear-gradient(135deg, var(--rank-accent), var(--rank-accent-dark));
+  box-shadow: 0 8px 18px -8px rgba(29, 78, 216, 0.55);
+}
+
+.app-shell.theme-rankings .app-nav-link--create,
+.app-shell.theme-rankings .app-nav-link--create.app-nav-link--active,
+.app-shell.theme-rankings .app-login-link {
+  background: linear-gradient(135deg, var(--rank-accent), var(--rank-accent-dark));
+  box-shadow: 0 10px 20px -14px rgba(29, 78, 216, 0.55);
+}
+
+.theme-rankings .eyebrow {
+  color: var(--rank-text-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.theme-rankings .default-avatar circle:first-child {
+  fill: var(--rank-accent);
+}
+
+.theme-rankings .default-avatar circle:nth-child(2),
+.theme-rankings .default-avatar path {
+  fill: #eaf2ff;
+}
+
+/* Поля форм: единый нейтральный вид на рейтинге и в профиле. */
+.theme-rankings .field-label {
+  color: var(--rank-text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.theme-rankings .field-input {
+  padding: 9px 12px;
+  border-color: var(--rank-border-strong);
+  border-radius: 9px;
+  color: var(--rank-text);
+  font-size: 0.9rem;
+}
+
+.theme-rankings .field-input::placeholder {
+  color: #98a2b3;
+}
+
+.theme-rankings .field-input:hover {
+  border-color: #bcc5d6;
+}
+
+.theme-rankings .field-input:focus {
+  border-color: var(--rank-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.theme-rankings .field-hint {
+  color: var(--rank-text-muted);
+  font-size: 0.74rem;
+}
+
+.theme-rankings .form-notice {
+  border-color: var(--rank-accent-border);
+  border-radius: 10px;
+}
+
+.theme-rankings .form-error {
+  border-radius: 10px;
+}
+
+/* Профильные страницы в той же светлой теме. */
+.theme-rankings .profile-page {
+  gap: 16px;
+}
+
+.theme-rankings .profile-hero {
+  padding: clamp(18px, 2.8vw, 28px);
+  border-color: var(--rank-border);
+  border-radius: 14px;
+  background: var(--rank-surface);
+}
+
+.theme-rankings .profile-card {
+  padding: clamp(16px, 2.6vw, 24px);
+  border-color: var(--rank-border);
+  border-radius: 14px;
+  background: var(--rank-surface);
+  box-shadow: var(--rank-shadow);
+}
+
+.theme-rankings .profile-edit-card {
+  gap: 16px;
+  padding: clamp(16px, 2.8vw, 24px);
+  border-color: var(--rank-border);
+  border-radius: 14px;
+  background: var(--rank-surface);
+}
+
+.theme-rankings .profile-notice {
+  border-color: var(--rank-accent-border);
+  border-radius: 10px;
+}
+
+.theme-rankings .avatar--large {
+  width: 92px;
+  height: 92px;
+  box-shadow: 0 14px 30px -20px rgba(29, 78, 216, 0.45);
+}
+
+.theme-rankings .profile-identity h1 {
+  font-size: clamp(1.6rem, 2.8vw, 2.1rem);
+  letter-spacing: -0.03em;
+}
+
+.theme-rankings .profile-page-heading h1 {
+  font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+  letter-spacing: -0.03em;
+}
+
+.theme-rankings .profile-card-heading h2 {
+  font-size: 1.02rem;
+}
+
+.theme-rankings .profile-grid {
+  gap: 14px 24px;
+  margin-top: 16px;
+}
+
+.theme-rankings .profile-grid dt {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.theme-rankings .profile-grid dd {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.theme-rankings .profile-form-grid {
+  gap: 14px 16px;
+}
+
+.theme-rankings .profile-edit-button,
+.theme-rankings .profile-save-button {
+  padding: 9px 14px;
+  border-radius: 9px;
+  background: var(--rank-accent);
+  box-shadow: 0 10px 20px -14px rgba(29, 78, 216, 0.55);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.theme-rankings .profile-edit-button:hover,
+.theme-rankings .profile-save-button:hover:not(:disabled) {
+  background: var(--rank-accent-dark);
+}
+
+.theme-rankings .profile-cancel-button {
+  padding: 9px 14px;
+  border-radius: 9px;
+  font-size: 0.82rem;
+}
+
+.theme-rankings .profile-state,
+.theme-rankings .profile-empty {
+  border-radius: 12px;
+}

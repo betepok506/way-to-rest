@@ -19,15 +19,24 @@ class BodyLimitMiddleware:
     заголовки и учёлся в лимите) и снаружи idempotency (тело читается здесь).
     """
 
-    def __init__(self, app: ASGIApp, *, limit_bytes: int) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        limit_bytes: int,
+        path_limits: dict[str, int] | None = None,
+    ) -> None:
         self._app = app
         self._limit_bytes = limit_bytes
+        self._path_limits = path_limits or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
 
+        path = str(scope.get("path", ""))
+        limit_bytes = self._path_limits.get(path, self._limit_bytes)
         headers = Headers(scope=scope)
         declared = headers.get("content-length")
         if declared is not None:
@@ -35,8 +44,8 @@ class BodyLimitMiddleware:
                 content_length = int(declared)
             except ValueError:
                 content_length = None
-            if content_length is not None and content_length > self._limit_bytes:
-                await self._reject(scope, send)
+            if content_length is not None and content_length > limit_bytes:
+                await self._reject(scope, send, limit_bytes)
                 return
 
         chunks: list[bytes] = []
@@ -49,8 +58,8 @@ class BodyLimitMiddleware:
                 continue
             chunk = cast(bytes, message.get("body", b""))
             total += len(chunk)
-            if total > self._limit_bytes:
-                await self._reject(scope, send)
+            if total > limit_bytes:
+                await self._reject(scope, send, limit_bytes)
                 return
             chunks.append(chunk)
             if not message.get("more_body", False):
@@ -68,18 +77,18 @@ class BodyLimitMiddleware:
 
         await self._app(scope, replay_receive, send)
 
-    async def _reject(self, scope: Scope, send: Send) -> None:
+    async def _reject(self, scope: Scope, send: Send, limit_bytes: int) -> None:
         path = str(scope.get("path", ""))
         logger.warning(
             "request.too_large",
             path=path,
-            limit_bytes=self._limit_bytes,
+            limit_bytes=limit_bytes,
         )
         body = json.dumps(
             error_payload(
                 "PAYLOAD_TOO_LARGE",
                 "Размер тела запроса превышает допустимый лимит",
-                {"limit_bytes": self._limit_bytes},
+                {"limit_bytes": limit_bytes},
             ),
             ensure_ascii=False,
         ).encode("utf-8")

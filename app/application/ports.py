@@ -3,11 +3,13 @@
 
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal, Protocol
 from uuid import UUID
 
 from app.application.dtos import (
+    AdminOverviewDTO,
     CommunityDTO,
     CommunityFilters,
     CommunityMemberDTO,
@@ -15,9 +17,15 @@ from app.application.dtos import (
     EventFilters,
     EventParticipantDTO,
     NotificationDTO,
+    ParsedWorkoutDTO,
+    RankingFilters,
+    RankingRowDTO,
+    RatingDailyBaseDTO,
     RatingDTO,
     RatingFilters,
     ReminderTargetDTO,
+    UserWorkoutTotalsDTO,
+    WorkoutAggregateDTO,
     WorkoutDTO,
     WorkoutFilters,
 )
@@ -27,11 +35,13 @@ from app.application.pagination import (
     EventCursor,
     NotificationCursor,
     ParticipantCursor,
+    RankingCursor,
     RatingCursor,
     SportTypeCursor,
     WorkoutCursor,
 )
 from app.domain.entities import (
+    Achievement,
     ApiKey,
     BlacklistedToken,
     Community,
@@ -41,11 +51,19 @@ from app.domain.entities import (
     EventSortField,
     Notification,
     OutstandingToken,
+    ParticipantCategory,
+    RatingMetric,
+    RatingSport,
+    RatingTitle,
     SortOrder,
+    SportRatingField,
     SportType,
     User,
     UserProfile,
     Workout,
+    WorkoutKind,
+    WorkoutSource,
+    WorkoutTrack,
 )
 
 
@@ -92,6 +110,10 @@ class UserRepository(Protocol):
         republic: str | None = None,
         city: str | None = None,
         time_zone: str | None = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        middle_name: str | None = None,
+        category_id: UUID | None = None,
         clear_fields: frozenset[str] = frozenset(),
     ) -> UserProfile | None: ...
 
@@ -192,6 +214,18 @@ class SportTypeRepository(Protocol):
         after: SportTypeCursor | None,
         limit: int,
     ) -> list[SportType]: ...
+
+
+class ReverseGeocoder(Protocol):
+    """FEAT-010: адрес по координатам через внешний сервис."""
+
+    async def reverse(self, latitude: float, longitude: float) -> str | None: ...
+
+
+class DatabaseProbe(Protocol):
+    """RFC-009/INV-06-03: проверка доступности БД без SQL в use case и роутере."""
+
+    async def ping(self) -> None: ...
 
 
 class EventRepository(Protocol):
@@ -321,9 +355,18 @@ class CommunityRepository(Protocol):
 
 
 class WorkoutRepository(Protocol):
-    async def add(self, workout: Workout) -> None: ...
+    async def add(self, workout: Workout, track: WorkoutTrack | None = None) -> None: ...
 
     async def get_by_id(self, workout_id: UUID) -> Workout | None: ...
+
+    async def get_by_external_id(
+        self,
+        user_id: UUID,
+        source: WorkoutSource,
+        external_id: str,
+    ) -> Workout | None: ...
+
+    async def get_track(self, workout_id: UUID) -> WorkoutTrack | None: ...
 
     async def get_for_update(self, workout_id: UUID) -> Workout | None: ...
 
@@ -339,6 +382,20 @@ class WorkoutRepository(Protocol):
         after: WorkoutCursor | None,
         limit: int,
     ) -> list[WorkoutDTO]: ...
+
+    async def aggregate_for_user(self, user_id: UUID) -> list[WorkoutAggregateDTO]: ...
+
+
+class WorkoutFileParser(Protocol):
+    """Порт разбора файла тренировки (GPX/TCX/FIT)."""
+
+    def parse(
+        self,
+        file_name: str,
+        content: bytes,
+        *,
+        kind_override: WorkoutKind | None,
+    ) -> ParsedWorkoutDTO: ...
 
 
 class RatingRepository(Protocol):
@@ -357,3 +414,122 @@ class RatingRepository(Protocol):
         user_id: UUID,
         filters: RatingFilters,
     ) -> int | None: ...
+
+
+class RatingConfigRepository(Protocol):
+    """FEAT-015: конфигурация коэффициентов, категорий, титулов и достижений."""
+
+    async def list_sport_fields(self, sport: WorkoutKind) -> list[SportRatingField]: ...
+
+    async def get_sport_field(self, field_id: UUID) -> SportRatingField | None: ...
+
+    async def get_sport_field_by_metric(
+        self,
+        sport: WorkoutKind,
+        metric: RatingMetric,
+    ) -> SportRatingField | None: ...
+
+    async def add_sport_field(self, field: SportRatingField) -> None: ...
+
+    async def update_sport_field(
+        self,
+        field_id: UUID,
+        coefficient: Decimal,
+    ) -> SportRatingField | None: ...
+
+    async def delete_sport_field(self, field_id: UUID) -> bool: ...
+
+    async def list_categories(self) -> list[ParticipantCategory]: ...
+
+    async def get_category(self, category_id: UUID) -> ParticipantCategory | None: ...
+
+    async def get_category_by_code(self, code: str) -> ParticipantCategory | None: ...
+
+    async def get_category_by_name(self, name: str) -> ParticipantCategory | None: ...
+
+    async def add_category(self, category: ParticipantCategory) -> None: ...
+
+    async def update_category(
+        self,
+        category_id: UUID,
+        *,
+        name: str | None,
+        coefficient: Decimal | None,
+    ) -> ParticipantCategory | None: ...
+
+    async def delete_category(self, category_id: UUID) -> bool: ...
+
+    async def count_profiles_with_category(self, category_id: UUID) -> int: ...
+
+    async def list_titles(self, sport: RatingSport) -> list[RatingTitle]: ...
+
+    async def get_title(self, title_id: UUID) -> RatingTitle | None: ...
+
+    async def get_title_by_min_points(
+        self,
+        sport: RatingSport,
+        min_points: int,
+    ) -> RatingTitle | None: ...
+
+    async def get_title_by_name(
+        self,
+        sport: RatingSport,
+        title: str,
+    ) -> RatingTitle | None: ...
+
+    async def add_title(self, title: RatingTitle) -> None: ...
+
+    async def update_title(
+        self,
+        title_id: UUID,
+        *,
+        title: str | None,
+        color: str | None,
+        min_points: int | None,
+    ) -> RatingTitle | None: ...
+
+    async def delete_title(self, title_id: UUID) -> bool: ...
+
+    async def list_achievements(self) -> list[Achievement]: ...
+
+
+class RankingRepository(Protocol):
+    """FEAT-015: чтение рейтингов, истории и достижений."""
+
+    async def leaderboard(
+        self,
+        filters: RankingFilters,
+        *,
+        after: RankingCursor | None,
+        limit: int,
+        window_start: datetime,
+        window_end: datetime,
+    ) -> list[RankingRowDTO]: ...
+
+    async def get_user_position(
+        self,
+        user_id: UUID,
+        kind: WorkoutKind | None,
+        *,
+        window_start: datetime,
+        window_end: datetime,
+    ) -> int | None: ...
+
+    async def get_user_daily_base_points(
+        self,
+        user_id: UUID,
+        kind: WorkoutKind | None,
+        *,
+        start_date: date,
+        end_date: date,
+    ) -> list[RatingDailyBaseDTO]: ...
+
+    async def get_user_totals(self, user_id: UUID) -> UserWorkoutTotalsDTO: ...
+
+    async def list_cities(self) -> list[str]: ...
+
+
+class AdminStatsRepository(Protocol):
+    """FEAT-015: агрегаты для админки."""
+
+    async def get_counts(self) -> AdminOverviewDTO: ...

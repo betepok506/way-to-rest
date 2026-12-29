@@ -1,12 +1,13 @@
 # RFC-003: пользователь — профиль, текущий пользователь, API-ключи (схема `Token <key>`).
 
 import hashlib
+from uuid import UUID
 
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.persistence.models import ApiTokenORM
+from app.infrastructure.persistence.models import ApiTokenORM, UserORM
 
 
 async def test_me_requires_auth(client: AsyncClient) -> None:
@@ -27,6 +28,8 @@ async def test_me_returns_user_and_profile(
     assert body["user"]["username"] == registered_user["username"]
     assert body["profile"] is not None
     assert body["profile"]["time_zone"]
+    assert body["profile"]["category"] == {"code": "AMATEUR", "name": "Любитель"}
+    assert body["is_admin"] is False
 
 
 async def test_me_via_api_key_scheme(client: AsyncClient, auth_headers: dict[str, str]) -> None:
@@ -56,6 +59,61 @@ async def test_update_profile(client: AsyncClient, auth_headers: dict[str, str])
 async def test_update_profile_requires_auth(client: AsyncClient) -> None:
     response = await client.patch("/api/v2/user/profile", json={"city": "Тюмень"})
     assert response.status_code == 401
+
+
+async def test_update_profile_names_and_category(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+) -> None:
+    updated = await client.patch(
+        "/api/v2/user/profile",
+        headers=auth_headers,
+        json={
+            "last_name": "Петров",
+            "first_name": "Пётр",
+            "middle_name": "Петрович",
+            "category": "PROFESSIONAL",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body["last_name"] == "Петров"
+    assert body["first_name"] == "Пётр"
+    assert body["middle_name"] == "Петрович"
+    assert body["category"] == {
+        "code": "PROFESSIONAL",
+        "name": "Профессионал",
+    }
+
+    me = await client.get("/api/v2/user/me", headers=auth_headers)
+    assert me.status_code == 200, me.text
+    assert me.json()["profile"]["category"]["code"] == "PROFESSIONAL"
+
+    cleared = await client.patch(
+        "/api/v2/user/profile",
+        headers=auth_headers,
+        json={"clear_fields": ["first_name", "last_name", "middle_name"]},
+    )
+    assert cleared.status_code == 200, cleared.text
+    cleared_body = cleared.json()
+    assert cleared_body["last_name"] is None
+    assert cleared_body["first_name"] is None
+    assert cleared_body["middle_name"] is None
+    assert cleared_body["category"]["code"] == "PROFESSIONAL"
+
+
+async def test_update_profile_rejects_unknown_category(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+) -> None:
+    response = await client.patch(
+        "/api/v2/user/profile",
+        headers=auth_headers,
+        json={"category": "UNKNOWN"},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["error_code"] == "VALIDATION_ERROR"
+    assert response.json()["details"]["errors"][0]["loc"][-1] == "category"
 
 
 async def test_update_profile_clears_fields(
@@ -91,6 +149,43 @@ async def test_update_profile_clears_fields(
     )
     assert conflict.status_code == 422
     assert conflict.json()["error_code"] == "VALIDATION_ERROR"
+
+
+async def test_update_profile_rejects_invalid_time_zone(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+) -> None:
+    response = await client.patch(
+        "/api/v2/user/profile",
+        headers=auth_headers,
+        json={"time_zone": "Mars/Olympus"},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["error_code"] == "INVALID_TIME_ZONE"
+
+    me = await client.get("/api/v2/user/me", headers=auth_headers)
+    assert me.status_code == 200
+    assert me.json()["profile"]["time_zone"] == "Europe/Moscow"
+
+
+async def test_update_profile_enforces_max_length(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+) -> None:
+    for field, value in (
+        ("country", "я" * 101),
+        ("region", "я" * 101),
+        ("republic", "я" * 101),
+        ("city", "я" * 101),
+        ("time_zone", "x" * 65),
+    ):
+        response = await client.patch(
+            "/api/v2/user/profile",
+            headers=auth_headers,
+            json={field: value},
+        )
+        assert response.status_code == 422, (field, response.text)
+        assert response.json()["error_code"] == "VALIDATION_ERROR"
 
 
 async def test_api_key_create_returns_new_key(
@@ -166,3 +261,47 @@ async def test_api_key_stored_as_hash(
     orm = result.scalar_one_or_none()
     assert orm is not None
     assert orm.key_hash != raw_key
+
+
+async def test_protected_endpoint_rejects_deactivated_user(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    registered_user: dict[str, object],
+    db_session: AsyncSession,
+) -> None:
+    await db_session.execute(
+        update(UserORM)
+        .where(UserORM.id == UUID(str(registered_user["id"])))
+        .values(is_active=False)
+    )
+    await db_session.commit()
+
+    response = await client.get("/api/v2/user/me", headers=auth_headers)
+    assert response.status_code == 403
+    assert response.json()["error_code"] == "USER_INACTIVE"
+
+
+async def test_protected_endpoint_rejects_deleted_user(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    registered_user: dict[str, object],
+    db_session: AsyncSession,
+) -> None:
+    await db_session.execute(delete(UserORM).where(UserORM.id == UUID(str(registered_user["id"]))))
+    await db_session.commit()
+
+    response = await client.get("/api/v2/user/me", headers=auth_headers)
+    assert response.status_code == 404
+    assert response.json()["error_code"] == "USER_NOT_FOUND"
+
+
+async def test_protected_endpoint_rejects_refresh_token_as_bearer(
+    client: AsyncClient,
+    auth_tokens: dict[str, str],
+) -> None:
+    response = await client.get(
+        "/api/v2/user/me",
+        headers={"Authorization": f"Bearer {auth_tokens['refresh_token']}"},
+    )
+    assert response.status_code == 401
+    assert response.json()["error_code"] == "TOKEN_TYPE_INVALID"

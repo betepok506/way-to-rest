@@ -4,7 +4,7 @@ from app.application.dtos import SportTypeDTO, SportTypePageDTO
 from app.application.observability import Logger, Tracer
 from app.application.pagination import decode_sport_type_cursor, encode_sport_type_cursor
 from app.application.ports import SportTypeRepository
-from app.core.exceptions import DomainError
+from app.application.use_cases.common import validate_limit
 
 
 class ListSportTypesUseCase:
@@ -30,13 +30,7 @@ class ListSportTypesUseCase:
         return result
 
     async def _execute(self, cursor: str | None, limit: int) -> SportTypePageDTO:
-        if not 1 <= limit <= 100:
-            raise DomainError(
-                "VALIDATION_ERROR",
-                "Ошибка валидации данных",
-                422,
-                {"errors": [{"loc": ["query", "limit"], "msg": "Допустимое значение: 1–100"}]},
-            )
+        validate_limit(limit)
         after = decode_sport_type_cursor(cursor) if cursor is not None else None
         rows = await self._sport_types.list_active(after=after, limit=limit + 1)
         has_more = len(rows) > limit

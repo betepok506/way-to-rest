@@ -71,6 +71,13 @@ class RatingCursor:
     user_id: UUID
 
 
+@dataclass(frozen=True, slots=True)
+class RankingCursor:
+    rating: int
+    user_id: UUID
+    filters_hash: str
+
+
 def _invalid_cursor() -> DomainError:
     return DomainError("INVALID_CURSOR", "Неверный курсор", 400)
 
@@ -321,4 +328,27 @@ def decode_rating_cursor(cursor: str) -> RatingCursor:
         community_id=_get_optional_uuid(payload, "community_id"),
         score=_get_int(payload, "score"),
         user_id=_get_uuid(payload, "user_id"),
+    )
+
+
+def encode_ranking_cursor(
+    rating: int,
+    user_id: UUID,
+    filters_hash: str,
+) -> str:
+    return _encode(
+        {
+            "rating": rating,
+            "user_id": str(user_id),
+            "filters_hash": filters_hash,
+        }
+    )
+
+
+def decode_ranking_cursor(cursor: str) -> RankingCursor:
+    payload = _decode(cursor)
+    return RankingCursor(
+        rating=_get_int(payload, "rating"),
+        user_id=_get_uuid(payload, "user_id"),
+        filters_hash=_get_str(payload, "filters_hash"),
     )

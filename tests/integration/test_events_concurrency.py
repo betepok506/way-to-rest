@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.application.use_cases.events import JoinEventUseCase
+from app.application.use_cases.event_participants import JoinEventUseCase
 from app.core.exceptions import DomainError
 from app.core.time import now_utc
 from app.domain.entities import AccessType, Event

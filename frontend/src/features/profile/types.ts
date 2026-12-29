@@ -4,6 +4,10 @@ export interface ProfileFormValues {
   republic: string
   city: string
   timeZone: string
+  lastName: string
+  firstName: string
+  middleName: string
+  category: string
 }
 
 export type ProfileField = keyof ProfileFormValues

@@ -12,12 +12,36 @@ describe('validateLogin', () => {
     expect(validateLogin({ login: 'ab', password: 'secret' }).login).toBeDefined()
   })
 
+  it('проверяет границы длины логина', () => {
+    expect(
+      validateLogin({ login: 'abc', password: 'secret' }),
+    ).toEqual({})
+    expect(
+      validateLogin({ login: 'a'.repeat(254), password: 'secret' }),
+    ).toEqual({})
+    expect(
+      validateLogin({ login: 'a'.repeat(255), password: 'secret' }).login,
+    ).toBeDefined()
+  })
+
   it('показывает понятное сообщение для слишком длинного пароля', () => {
     const errors = validateLogin({
       login: 'runner',
       password: 'я'.repeat(37),
     })
     expect(errors.password).toContain('длинн')
+  })
+
+  it('учитывает лимит bcrypt в байтах, а не только в символах', () => {
+    expect(
+      validateLogin({ login: 'runner', password: 'я'.repeat(36) }),
+    ).toEqual({})
+    expect(
+      validateLogin({ login: 'runner', password: 'я'.repeat(37) }).password,
+    ).toContain('длинн')
+    expect(
+      validateLogin({ login: 'runner', password: 'a'.repeat(73) }).password,
+    ).toContain('длинн')
   })
 })
 
@@ -38,9 +62,39 @@ describe('validateRegister', () => {
     expect(errors.username).toBeDefined()
   })
 
+  it('проверяет границы username и управляющие символы', () => {
+    expect(
+      validateRegister({ ...validValues, username: 'abc' }),
+    ).toEqual({})
+    expect(
+      validateRegister({ ...validValues, username: 'a'.repeat(150) }),
+    ).toEqual({})
+    expect(
+      validateRegister({ ...validValues, username: 'a'.repeat(151) }).username,
+    ).toBeDefined()
+    expect(
+      validateRegister({ ...validValues, username: 'abc\u0000' }).username,
+    ).toBeDefined()
+  })
+
   it('проверяет email', () => {
     const errors = validateRegister({ ...validValues, email: 'not-an-email' })
     expect(errors.email).toBeDefined()
+  })
+
+  it('проверяет границу длины email', () => {
+    expect(
+      validateRegister({
+        ...validValues,
+        email: `${'a'.repeat(242)}@example.com`,
+      }),
+    ).toEqual({})
+    expect(
+      validateRegister({
+        ...validValues,
+        email: `${'a'.repeat(243)}@example.com`,
+      }).email,
+    ).toBeDefined()
   })
 
   it('требует совпадения паролей', () => {
@@ -67,5 +121,29 @@ describe('validateRegister', () => {
     })
     expect(byteError.password).toContain('длинн')
     expect(byteError.password).not.toContain('72')
+  })
+
+  it('проверяет границы пароля в символах и байтах', () => {
+    expect(
+      validateRegister({
+        ...validValues,
+        password: 'a'.repeat(8),
+        confirmPassword: 'a'.repeat(8),
+      }),
+    ).toEqual({})
+    expect(
+      validateRegister({
+        ...validValues,
+        password: 'a'.repeat(73),
+        confirmPassword: 'a'.repeat(73),
+      }).password,
+    ).toContain('длинн')
+    expect(
+      validateRegister({
+        ...validValues,
+        password: 'я'.repeat(36),
+        confirmPassword: 'я'.repeat(36),
+      }),
+    ).toEqual({})
   })
 })

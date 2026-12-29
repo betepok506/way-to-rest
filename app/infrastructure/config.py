@@ -44,6 +44,8 @@ class Settings(BaseSettings):
 
     # Production: ограничение размера тела запроса (FastAPI RequestBodyLimitMiddleware).
     max_body_size_bytes: int = Field(default=1_048_576, gt=0)
+    # FEAT-014: отдельный лимит multipart-тела для импорта тренировок.
+    workout_import_max_bytes: int = Field(default=20_971_520, gt=0)
     # Production: по умолчанию документация отключена; включается явно.
     docs_enabled: bool | None = None
 
@@ -63,6 +65,20 @@ class Settings(BaseSettings):
     # Интервал регулярного запуска CLI напоминаний, минуты.
     notification_reminder_interval_minutes: int = Field(default=5, ge=1, le=1440)
 
+    # FEAT-015: окно и история рейтинга в календарных днях UTC.
+    rating_window_days: int = Field(default=90, ge=1, le=3650)
+    rating_history_days: int = Field(default=180, ge=1, le=3650)
+    # FEAT-015: администраторы админки коэффициентов; имена через запятую.
+    admin_usernames: str = ""
+
+    # FEAT-010: обратное геокодирование адреса события через внешний сервис.
+    geocoder_base_url: str = "https://nominatim.openstreetmap.org"
+    geocoder_proxy: str | None = None
+    geocoder_user_agent: str = "waytorest-api/0.1.0"
+    geocoder_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    geocoder_min_interval_seconds: float = Field(default=1.0, ge=0, le=5)
+    geocoder_cache_ttl_seconds: int = Field(default=86400, gt=0)
+
     tracing_otlp_endpoint: str | None = None
 
     @model_validator(mode="after")
@@ -77,6 +93,13 @@ class Settings(BaseSettings):
         if self.docs_enabled is not None:
             return self.docs_enabled
         return self.environment != "production"
+
+    def is_admin_username(self, username: str) -> bool:
+        """RFC-004/FEAT-015: администратор задаётся окружением, не БД."""
+        allowed = {
+            item.strip().casefold() for item in self.admin_usernames.split(",") if item.strip()
+        }
+        return username.casefold() in allowed
 
     @property
     def database_url_plain(self) -> str:

@@ -75,6 +75,7 @@ class IdempotencyMiddleware:
                     400,
                     "IDEMPOTENCY_KEY_REQUIRED",
                     "Для этой операции требуется заголовок Idempotency-Key",
+                    path=str(scope["path"]),
                 )
                 return
             await self._app(scope, receive, send)
@@ -85,6 +86,7 @@ class IdempotencyMiddleware:
                 400,
                 "INVALID_IDEMPOTENCY_KEY",
                 "Некорректный заголовок Idempotency-Key",
+                path=str(scope["path"]),
             )
             return
 
@@ -109,6 +111,7 @@ class IdempotencyMiddleware:
                 409,
                 "IDEMPOTENCY_KEY_IN_PROGRESS",
                 "Запрос с этим ключом идемпотентности ещё выполняется",
+                path=str(scope["path"]),
                 headers={"Retry-After": "1"},
             )
             return
@@ -153,6 +156,7 @@ class IdempotencyMiddleware:
                 409,
                 "IDEMPOTENCY_KEY_REUSED",
                 "Ключ идемпотентности уже использован с другим запросом",
+                path=path,
             )
             return
         if (
@@ -166,6 +170,7 @@ class IdempotencyMiddleware:
                 409,
                 "IDEMPOTENCY_KEY_IN_PROGRESS",
                 "Запрос с этим ключом идемпотентности ещё выполняется",
+                path=path,
                 headers={"Retry-After": "1"},
             )
             return
@@ -196,8 +201,17 @@ class IdempotencyMiddleware:
         error_code: str,
         message: str,
         *,
+        path: str,
         headers: dict[str, str] | None = None,
     ) -> None:
+        # INV-G20: все ошибки middleware логируются без ключа, тела и Authorization.
+        # Событие error-catalog: idempotency.error (warning).
+        logger.warning(
+            "idempotency.error",
+            error_code=error_code,
+            status_code=status_code,
+            path=path,
+        )
         body = json.dumps(error_payload(error_code, message), ensure_ascii=False).encode("utf-8")
         raw_headers: list[tuple[bytes, bytes]] = [
             (b"content-type", b"application/json"),

@@ -6,7 +6,12 @@ from uuid import uuid4
 
 from app.application.dtos import RegisterUserCommand, UserDTO
 from app.application.observability import Logger, Tracer
-from app.application.ports import PasswordHasher, UnitOfWork, UserRepository
+from app.application.ports import (
+    PasswordHasher,
+    RatingConfigRepository,
+    UnitOfWork,
+    UserRepository,
+)
 from app.core.exceptions import DomainError
 from app.core.time import now_utc
 from app.core.validation import sanitize_string
@@ -19,12 +24,14 @@ class RegisterUserUseCase:
     def __init__(
         self,
         users: UserRepository,
+        categories: RatingConfigRepository,
         hasher: PasswordHasher,
         uow: UnitOfWork,
         logger: Logger,
         tracer: Tracer,
     ) -> None:
         self._users = users
+        self._categories = categories
         self._hasher = hasher
         self._uow = uow
         self._logger = logger
@@ -71,6 +78,7 @@ class RegisterUserUseCase:
             created_at=now,
             updated_at=now,
         )
+        default_category = await self._categories.get_category_by_code("AMATEUR")
         profile = UserProfile(
             user_id=user_id,
             country=sanitize_string(cmd.country, 100) if cmd.country else None,
@@ -79,6 +87,7 @@ class RegisterUserUseCase:
             city=sanitize_string(cmd.city, 100) if cmd.city else None,
             time_zone=sanitize_string(cmd.time_zone, 64) if cmd.time_zone else None,
             updated_at=now,
+            category_id=default_category.id if default_category is not None else None,
         )
         await self._users.add(user, profile)
 

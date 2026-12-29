@@ -21,6 +21,11 @@ def _hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=4)).decode("utf-8")
 
 
+# INV-G04: bcrypt синхронный и не должен вызываться внутри async `seed_user`;
+# хеш считается один раз на уровне модуля, а фабрика переиспользует строку.
+_TEST_PASSWORD_HASH = _hash_password(TEST_PASSWORD)
+
+
 class UserFactory(SQLAlchemyModelFactory):
     """Фабрика пользователя (build-only: сессия добавляется вручную в seed_user)."""
 
@@ -30,7 +35,7 @@ class UserFactory(SQLAlchemyModelFactory):
     id = factory.LazyFunction(uuid.uuid4)
     username = factory.LazyFunction(lambda: f"seeded_{uuid.uuid4().hex[:10]}")
     email = factory.LazyFunction(lambda: f"{uuid.uuid4().hex[:10]}@example.com")
-    hashed_password = factory.LazyFunction(lambda: _hash_password(TEST_PASSWORD))
+    hashed_password = _TEST_PASSWORD_HASH
     is_active = True
 
 
@@ -100,3 +105,37 @@ class EventPayloadFactory(factory.Factory):
     equipment = "Спортивная обувь, вода"
     restrictions = "Участники старше 18 лет"
     max_participants = 10
+
+
+class CommunityPayloadFactory(factory.Factory):
+    """Payload создания сообщества (FEAT-004)."""
+
+    class Meta:
+        model = dict
+
+    name = factory.LazyFunction(lambda: f"Сообщество {uuid.uuid4().hex[:8]}")
+    description = "Тестовое сообщество"
+    kind = "COMMUNITY"
+    country = "Россия"
+    city = "Москва"
+
+
+class WorkoutPayloadFactory(factory.Factory):
+    """Payload создания тренировки (FEAT-005)."""
+
+    class Meta:
+        model = dict
+
+    kind = "RUNNING"
+    started_at = factory.LazyFunction(
+        lambda: (now_utc() - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+    )
+    duration_minutes = 30
+    calories = 320
+    distance_km = 5.0
+    details = {
+        "heart_rate_avg": 150,
+        "elevation_gain_m": 20.0,
+        "rpe": 6,
+    }
+    notes = "Тестовая тренировка"

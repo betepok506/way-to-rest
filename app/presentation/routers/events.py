@@ -87,7 +87,8 @@ def _participant_response(participant: EventParticipantDTO) -> EventParticipantR
     return EventParticipantResponse(
         user_id=participant.user_id,
         username=participant.username,
-        status=participant.status,
+        # list_active_participants возвращает только статус GOING (FEAT-001).
+        status="GOING",
         created_at=participant.created_at,
     )
 

@@ -1,8 +1,8 @@
 # RFC-003: роутер пользователя — профиль, текущий пользователь, API-ключи.
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Request, status
 
-from app.application.dtos import UpdateProfileCommand
+from app.application.dtos import UpdateProfileCommand, UserProfileDTO
 from app.presentation.api.dependencies import (
     ApiKeyUseCaseDep,
     CreateApiKeyUseCaseDep,
@@ -14,6 +14,7 @@ from app.presentation.api.dependencies import (
 from app.presentation.schemas.user import (
     ApiKeyMetadataResponse,
     ApiKeyResponse,
+    CategoryRefResponse,
     CurrentUserResponse,
     MessageResponse,
     UpdateProfileRequest,
@@ -24,12 +25,36 @@ from app.presentation.schemas.user import (
 router = APIRouter(prefix="/api/v2/user", tags=["user"])
 
 
+def _profile_response(profile: UserProfileDTO) -> UserProfileResponse:
+    return UserProfileResponse(
+        user_id=profile.user_id,
+        country=profile.country,
+        region=profile.region,
+        republic=profile.republic,
+        city=profile.city,
+        time_zone=profile.time_zone,
+        first_name=profile.first_name,
+        last_name=profile.last_name,
+        middle_name=profile.middle_name,
+        category=(
+            CategoryRefResponse(
+                code=profile.category.code,
+                name=profile.category.name,
+            )
+            if profile.category is not None
+            else None
+        ),
+        updated_at=profile.updated_at,
+    )
+
+
 @router.get(
     "/me",
     response_model=CurrentUserResponse,
     summary="Информация о текущем пользователе (профиль + данные учётки)",
 )
 async def get_me(
+    request: Request,
     principal: PrincipalDep,
     use_case: CurrentUserUseCaseDep,
 ) -> CurrentUserResponse:
@@ -43,15 +68,8 @@ async def get_me(
             created_at=data.user.created_at,
             updated_at=data.user.updated_at,
         ),
-        profile=UserProfileResponse(
-            user_id=data.profile.user_id,
-            country=data.profile.country,
-            region=data.profile.region,
-            republic=data.profile.republic,
-            city=data.profile.city,
-            time_zone=data.profile.time_zone,
-            updated_at=data.profile.updated_at,
-        ),
+        profile=_profile_response(data.profile),
+        is_admin=request.app.state.settings.is_admin_username(principal.username),
     )
 
 
@@ -73,18 +91,14 @@ async def update_profile(
             republic=body.republic,
             city=body.city,
             time_zone=body.time_zone,
+            first_name=body.first_name,
+            last_name=body.last_name,
+            middle_name=body.middle_name,
+            category=body.category,
             clear_fields=tuple(body.clear_fields),
         ),
     )
-    return UserProfileResponse(
-        user_id=profile.user_id,
-        country=profile.country,
-        region=profile.region,
-        republic=profile.republic,
-        city=profile.city,
-        time_zone=profile.time_zone,
-        updated_at=profile.updated_at,
-    )
+    return _profile_response(profile)
 
 
 @router.get(

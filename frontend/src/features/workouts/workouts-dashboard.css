@@ -1,0 +1,767 @@
+/* FEAT-014: дашборд тренировок по тёмному референсу.
+   Сверху — 4 показателя и диаграмма активности, ниже — график по месяцам
+   и список видов, внизу — таблица последних тренировок. */
+
+.workouts-page--dashboard {
+  gap: 18px;
+}
+
+.workouts-page--dashboard .workouts-header {
+  align-items: center;
+}
+
+.workouts-page--dashboard .workouts-header h1 {
+  margin-bottom: 6px;
+  font-size: clamp(1.75rem, 2.7vw, 2.25rem);
+}
+
+.workouts-page--dashboard .workouts-lead {
+  max-width: 74ch;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.workouts-page--dashboard .workouts-import-link {
+  padding: 10px 15px;
+  border-radius: 10px;
+  background: var(--primary);
+  box-shadow: 0 14px 30px -20px rgba(242, 178, 75, 0.55);
+  color: #17130a;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.workouts-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.workout-metric-grid {
+  display: grid;
+  grid-column: 1 / 2;
+  grid-row: 1 / 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.workout-kind-panel {
+  grid-column: 2 / 3;
+  grid-row: 1 / 2;
+}
+
+.workout-monthly-panel {
+  grid-column: 1 / 2;
+  grid-row: 2 / 3;
+}
+
+.workout-breakdown-panel {
+  grid-column: 2 / 3;
+  grid-row: 2 / 3;
+}
+
+.workout-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.workout-panel h2 {
+  margin: 0;
+  font-size: 0.96rem;
+  letter-spacing: -0.01em;
+}
+
+.workout-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.workout-panel-subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.workout-panel-total {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.workout-panel-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+/* Карточки показателей. */
+
+.workout-metric-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  padding: 14px 15px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.workout-metric-card--blue {
+  --metric-accent: #6ea8ff;
+  --metric-accent-soft: rgba(110, 168, 255, 0.13);
+}
+
+.workout-metric-card--amber {
+  --metric-accent: #f2b24b;
+  --metric-accent-soft: rgba(242, 178, 75, 0.14);
+}
+
+.workout-metric-card--rose {
+  --metric-accent: #f472b6;
+  --metric-accent-soft: rgba(244, 114, 182, 0.13);
+}
+
+.workout-metric-card--violet {
+  --metric-accent: #a78bfa;
+  --metric-accent-soft: rgba(167, 139, 250, 0.14);
+}
+
+.workout-metric-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.workout-metric-icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--metric-accent-soft);
+  color: var(--metric-accent);
+}
+
+.workout-metric-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workout-metric-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workout-metric-period {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+.workout-metric-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.35rem, 2.2vw, 1.7rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.workout-metric-unit {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.workout-sparkline {
+  display: block;
+  width: 100%;
+  height: 38px;
+  margin-top: auto;
+  overflow: visible;
+}
+
+.workout-sparkline-line {
+  fill: none;
+  stroke: var(--metric-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.workout-sparkline-area {
+  fill: var(--metric-accent);
+  opacity: 0.12;
+}
+
+.workout-sparkline-dot {
+  fill: var(--metric-accent);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+/* Диаграмма активности по видам. */
+
+.workout-kind-panel {
+  min-height: 100%;
+}
+
+.workout-kind-panel-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.workout-donut {
+  position: relative;
+  width: min(100%, 166px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.workout-donut-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.workout-donut-track {
+  stroke: var(--surface-soft);
+}
+
+.workout-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.workout-donut-center strong {
+  font-size: clamp(1.4rem, 2.2vw, 1.7rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+.workout-donut-center span {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+}
+
+.workout-donut-legend {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workout-donut-legend li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.workout-donut-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.workout-donut-name {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workout-donut-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.workout-donut-share {
+  min-width: 34px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* График по месяцам. */
+
+.workout-monthly-panel {
+  min-height: 240px;
+}
+
+.workout-month-bars {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workout-month-bars li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.workout-month-value {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-month-track {
+  display: flex;
+  width: 100%;
+  height: 128px;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+  background-image: repeating-linear-gradient(
+    to top,
+    rgba(255, 255, 255, 0.035) 0 1px,
+    transparent 1px 32px
+  );
+}
+
+.workout-month-bar {
+  display: block;
+  width: min(62%, 34px);
+  border-radius: 4px 4px 2px 2px;
+  background: #35424c;
+  transition: height 240ms ease;
+}
+
+.workout-month-bar--current {
+  background: linear-gradient(180deg, #7db8ff, #3f7fd6);
+}
+
+.workout-month-label {
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+
+/* Список времени по видам. */
+
+.workout-breakdown-panel {
+  min-height: 240px;
+}
+
+.workout-breakdown-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 13px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workout-breakdown-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.workout-breakdown-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.workout-breakdown-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.workout-breakdown-name {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workout-breakdown-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.workout-breakdown-share {
+  min-width: 34px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  text-align: right;
+}
+
+.workout-breakdown-track {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-soft);
+}
+
+.workout-breakdown-bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+/* Таблица последних тренировок. */
+
+.workouts-table-panel {
+  gap: 14px;
+}
+
+.workouts-table-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.workouts-table-head h2 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.workouts-table-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.workouts-table-filters .field {
+  min-width: 130px;
+  gap: 5px;
+}
+
+.workouts-table-filters .field-label {
+  font-size: 0.68rem;
+}
+
+.workouts-table-filters .field-input {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+}
+
+.workouts-table-filters-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workouts-table-filters .workouts-button {
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 0.78rem;
+}
+
+.workouts-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.workouts-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.workouts-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.workouts-table td {
+  padding: 11px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.workouts-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.workouts-table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+.workouts-table-title {
+  max-width: 320px;
+  white-space: normal;
+}
+
+.workouts-table-title a {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.workouts-table-title a:hover {
+  color: var(--primary);
+}
+
+.workouts-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.workouts-kind-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.workouts-source {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.workouts-table-panel .workouts-state {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.workouts-table-panel .workouts-state--error {
+  border-color: rgba(255, 123, 114, 0.3);
+  background: var(--danger-soft);
+}
+
+/* Загрузка сводки. */
+
+.workouts-dashboard--loading {
+  min-height: 420px;
+}
+
+.workout-metric-card--skeleton {
+  min-height: 132px;
+  gap: 10px;
+}
+
+.workout-skeleton-line {
+  display: block;
+  width: 100%;
+  height: 9px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-soft) 0%,
+    var(--surface-hover) 50%,
+    var(--surface-soft) 100%
+  );
+  background-size: 200% 100%;
+  animation: workout-shimmer 1.4s linear infinite;
+}
+
+.workout-skeleton-line--short {
+  width: 42%;
+}
+
+.workout-skeleton-line--value {
+  width: 60%;
+  height: 18px;
+}
+
+.workout-skeleton-line--row {
+  height: 12px;
+}
+
+.workout-skeleton-panel {
+  min-height: 200px;
+}
+
+.workout-skeleton-donut {
+  width: 128px;
+  margin: 14px auto;
+  aspect-ratio: 1;
+  border: 12px solid var(--surface-soft);
+  border-radius: 50%;
+}
+
+.workout-skeleton-bars {
+  display: flex;
+  height: 150px;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 6px;
+}
+
+.workout-skeleton-bar {
+  flex: 1;
+  border-radius: 4px 4px 2px 2px;
+  background: var(--surface-soft);
+}
+
+.workout-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+  white-space: nowrap;
+}
+
+@keyframes workout-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workout-skeleton-line {
+    animation: none;
+  }
+
+  .workout-month-bar {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .workouts-dashboard {
+    grid-template-columns: 1fr;
+  }
+
+  .workout-metric-grid,
+  .workout-kind-panel,
+  .workout-monthly-panel,
+  .workout-breakdown-panel {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .workout-kind-panel {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .workouts-page--dashboard .workouts-header {
+    align-items: flex-start;
+  }
+
+  .workouts-page--dashboard .workouts-import-link {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .workout-kind-panel-body {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 12px;
+  }
+
+  .workout-donut-legend {
+    width: 100%;
+    max-width: 280px;
+  }
+
+  .workouts-table-head {
+    align-items: stretch;
+  }
+
+  .workouts-table-filters {
+    width: 100%;
+  }
+
+  .workouts-table-filters .field {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 420px) {
+  .workout-metric-grid {
+    gap: 10px;
+  }
+
+  .workout-metric-card {
+    padding: 12px;
+  }
+}

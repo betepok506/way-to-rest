@@ -1,0 +1,166 @@
+/* FEAT-014: тёмная тема дашборда тренировок.
+   Палитра по референсу: почти чёрный фон, графитовые карточки,
+   янтарный акцент вместо зелёного. Применяется только к /workouts. */
+
+.theme-workouts {
+  --work-bg: #131719;
+  --work-surface: #1a1f22;
+  --work-surface-soft: #20262a;
+  --work-surface-hover: #252c30;
+  --work-text: #edf2f4;
+  --work-text-muted: #8f9ba3;
+  --work-border: #2a3236;
+  --work-border-strong: #3a444a;
+  --work-accent: #f2b24b;
+  --work-accent-dark: #d9952b;
+  --work-accent-soft: rgba(242, 178, 75, 0.14);
+  --work-danger: #ff7b72;
+  --work-danger-soft: rgba(255, 123, 114, 0.12);
+  --work-shadow:
+    0 24px 50px -30px rgba(0, 0, 0, 0.8),
+    0 2px 10px -6px rgba(0, 0, 0, 0.6);
+
+  --bg: var(--work-bg);
+  --surface: var(--work-surface);
+  --text: var(--work-text);
+  --text-muted: var(--work-text-muted);
+  --border: var(--work-border);
+  --border-strong: var(--work-border-strong);
+  --primary: var(--work-accent);
+  --primary-dark: var(--work-accent-dark);
+  --primary-soft: var(--work-accent-soft);
+  --focus: var(--work-accent);
+  --danger: var(--work-danger);
+  --danger-soft: var(--work-danger-soft);
+  --shadow: var(--work-shadow);
+
+  color: var(--work-text);
+}
+
+/* Оболочка приложения на дашборде тренировок. */
+.app-shell.theme-workouts {
+  background:
+    radial-gradient(
+      circle at 84% 0%,
+      rgba(242, 178, 75, 0.1),
+      transparent 30%
+    ),
+    var(--work-bg);
+}
+
+.app-shell.theme-workouts .app-header {
+  border-bottom-color: var(--work-border);
+  background: rgba(19, 23, 25, 0.88);
+}
+
+.app-shell.theme-workouts .app-nav-link {
+  color: var(--work-text-muted);
+}
+
+.app-shell.theme-workouts .app-nav-link:hover {
+  color: var(--work-text);
+}
+
+.app-shell.theme-workouts .app-nav-link--active {
+  background: var(--work-accent-soft);
+  color: var(--work-accent);
+}
+
+.app-shell.theme-workouts .app-nav-link--create,
+.app-shell.theme-workouts .app-nav-link--create.app-nav-link--active {
+  background: var(--work-accent);
+  box-shadow: 0 12px 26px -16px rgba(242, 178, 75, 0.55);
+  color: #17130a;
+}
+
+.app-shell.theme-workouts .app-nav-link--create:hover {
+  color: #17130a;
+  filter: brightness(1.05);
+}
+
+.app-shell.theme-workouts .app-logout {
+  border-color: var(--work-border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--work-text);
+}
+
+.app-shell.theme-workouts .app-logout:hover:not(:disabled) {
+  border-color: var(--work-accent);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.app-shell.theme-workouts .app-login-link {
+  background: var(--work-accent);
+  box-shadow: 0 10px 20px -14px rgba(242, 178, 75, 0.5);
+  color: #17130a;
+}
+
+.theme-workouts .brand-mark {
+  background: linear-gradient(135deg, #f2b24b, #c9861f);
+  box-shadow: 0 8px 18px -8px rgba(242, 178, 75, 0.45);
+  color: #17130a;
+}
+
+.theme-workouts .default-avatar circle:first-child {
+  fill: #f2b24b;
+}
+
+.theme-workouts .default-avatar circle:nth-child(2),
+.theme-workouts .default-avatar path {
+  fill: #2a2113;
+}
+
+/* Поля форм на дашборде. */
+.theme-workouts .field-label {
+  color: #cbd5da;
+  font-weight: 600;
+}
+
+.theme-workouts .field-input {
+  border-color: var(--work-border-strong);
+  background: var(--work-surface-soft);
+  color: var(--work-text);
+}
+
+.theme-workouts .field-input::placeholder {
+  color: #6d7a82;
+}
+
+.theme-workouts .field-input:hover {
+  border-color: #55636c;
+}
+
+.theme-workouts .field-input:focus {
+  border-color: var(--work-accent);
+  box-shadow: 0 0 0 3px rgba(242, 178, 75, 0.16);
+}
+
+.theme-workouts .field-input option {
+  background: #1a2023;
+  color: #edf2f4;
+}
+
+/* Кнопки дашборда. */
+.theme-workouts .workouts-button {
+  background: var(--work-accent);
+  box-shadow: 0 12px 24px -18px rgba(242, 178, 75, 0.6);
+  color: #17130a;
+  font-weight: 700;
+}
+
+.theme-workouts .workouts-button:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.theme-workouts .workouts-button--ghost {
+  border-color: var(--work-border-strong);
+  background: transparent;
+  box-shadow: none;
+  color: var(--work-text);
+}
+
+.theme-workouts .workouts-button--ghost:hover:not(:disabled) {
+  border-color: var(--work-accent);
+  color: var(--work-accent);
+  filter: none;
+}

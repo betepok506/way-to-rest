@@ -1,4 +1,5 @@
-# RFC-013-05: JWT RS256 (PyJWT). Access <= 15 мин, refresh <= 24ч.
+# RFC-013-05: JWT RS256 (PyJWT). Любой JWT <= 24ч: access 1…1440 минут
+# (по умолчанию 15), refresh <= 24ч.
 # INV-G04: подпись/проверка через anyio.to_thread.run_sync.
 # Принцип wger/SimpleJWT: токен несёт jti, sub (user id), username, token_type.
 
@@ -10,6 +11,7 @@ from typing import cast
 
 import anyio
 import jwt
+from pydantic import SecretStr
 
 from app.application.ports import DecodedToken, IssuedToken, TokenDecodeResult
 from app.core.exceptions import InfraError
@@ -27,11 +29,12 @@ _REQUIRED_CLAIMS = ("exp", "iat", "sub", "jti", "token_type", "username")
 class JwtTokenIssuer:
     def __init__(
         self,
-        private_key_pem: str,
+        private_key_pem: SecretStr,
         public_key_pem: str,
         access_minutes: int,
         refresh_hours: int,
     ) -> None:
+        # INV-G10: приватный ключ хранится только как SecretStr.
         self._private_key = private_key_pem
         self._public_key = public_key_pem
         self._access_delta = timedelta(minutes=access_minutes)
@@ -45,7 +48,8 @@ class JwtTokenIssuer:
         access_minutes: int,
         refresh_hours: int,
     ) -> "JwtTokenIssuer":
-        private_key_pem = private_key_path.read_text(encoding="utf-8")
+        # INV-G10: PEM приватного ключа сразу оборачивается в SecretStr.
+        private_key_pem = SecretStr(private_key_path.read_text(encoding="utf-8"))
         public_key_pem = public_key_path.read_text(encoding="utf-8")
         return cls(private_key_pem, public_key_pem, access_minutes, refresh_hours)
 
@@ -69,7 +73,10 @@ class JwtTokenIssuer:
             "iat": now,
             "exp": expires_at,
         }
-        token = await anyio.to_thread.run_sync(_encode_sync, self._private_key, payload)
+        # Секрет раскрывается только в момент подписания (INV-G10).
+        token = await anyio.to_thread.run_sync(
+            _encode_sync, self._private_key.get_secret_value(), payload
+        )
         logger.info(
             "jwt_issuer.issue.completed",
             user_id=str(user.id),

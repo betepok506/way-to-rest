@@ -11,6 +11,21 @@ from app.core.time import now_utc
 from app.infrastructure.persistence.repositories.idempotency_repository import (
     SqlIdempotencyStore,
 )
+from app.presentation.api import idempotency as idempotency_module
+
+
+class RecordingLogger:
+    def __init__(self) -> None:
+        self.entries: list[tuple[str, dict[str, object]]] = []
+
+    def info(self, event: str, **kwargs: object) -> None:
+        self.entries.append((event, dict(kwargs)))
+
+    def warning(self, event: str, **kwargs: object) -> None:
+        self.entries.append((event, dict(kwargs)))
+
+    def error(self, event: str, **kwargs: object) -> None:
+        self.entries.append((event, dict(kwargs)))
 
 
 async def test_register_replays_stored_response(client: AsyncClient, new_user_payload) -> None:
@@ -62,6 +77,34 @@ async def test_invalid_idempotency_key_rejected(
     response = await client.post("/api/v2/user/api-key", headers=headers)
     assert response.status_code == 400
     assert response.json()["error_code"] == "INVALID_IDEMPOTENCY_KEY"
+
+
+async def test_idempotency_error_is_logged_without_secrets(
+    client: AsyncClient,
+    auth_headers: dict[str, str],
+    monkeypatch,
+) -> None:
+    recorder = RecordingLogger()
+    monkeypatch.setattr(idempotency_module, "logger", recorder)
+    key = "bad key"
+    headers = {**auth_headers, "Idempotency-Key": key}
+
+    response = await client.post("/api/v2/user/api-key", headers=headers)
+
+    assert response.status_code == 400
+    assert response.json()["error_code"] == "INVALID_IDEMPOTENCY_KEY"
+    errors = [fields for event, fields in recorder.entries if event == "idempotency.error"]
+    assert len(errors) == 1
+    record = errors[0]
+    assert record == {
+        "error_code": "INVALID_IDEMPOTENCY_KEY",
+        "status_code": 400,
+        "path": "/api/v2/user/api-key",
+    }
+    # INV-G20/INV-G10: ключ идемпотентности и Authorization в лог не попадают.
+    serialized = repr(record)
+    assert key not in serialized
+    assert headers["Authorization"] not in serialized
 
 
 async def test_idempotency_with_api_key_auth(

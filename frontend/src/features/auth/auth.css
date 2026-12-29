@@ -100,6 +100,13 @@
   padding: clamp(24px, 5vw, 64px);
 }
 
+.auth-panel-stack {
+  display: grid;
+  width: min(100%, 460px);
+  justify-items: center;
+  gap: 14px;
+}
+
 .auth-card {
   width: min(100%, 460px);
   padding: clamp(24px, 3.5vw, 40px);
@@ -107,6 +114,19 @@
   border-radius: 28px;
   background: rgba(255, 255, 255, 0.94);
   box-shadow: var(--shadow);
+}
+
+.auth-map-link {
+  padding: 8px 12px;
+  color: var(--primary-dark);
+  font-size: 0.84rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.auth-map-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .auth-tabs {

@@ -10,10 +10,21 @@ export interface FormFieldProps {
   onBlur?: () => void
   error?: string
   hint?: string
-  type?: 'text' | 'email' | 'password'
+  type?:
+    | 'text'
+    | 'email'
+    | 'password'
+    | 'date'
+    | 'datetime-local'
+    | 'number'
+    | 'search'
+    | 'time'
   autoComplete?: string
   autoCapitalize?: 'none' | 'sentences'
-  inputMode?: 'text' | 'email'
+  inputMode?: 'text' | 'email' | 'search' | 'decimal' | 'numeric'
+  min?: string | number
+  max?: string | number
+  step?: string | number
   placeholder?: string
   disabled?: boolean
   required?: boolean
@@ -36,6 +47,9 @@ export function FormField({
   autoComplete,
   autoCapitalize,
   inputMode,
+  min,
+  max,
+  step,
   placeholder,
   disabled = false,
   required = true,
@@ -75,6 +89,9 @@ export function FormField({
           autoComplete={autoComplete}
           autoCapitalize={autoCapitalize}
           inputMode={inputMode}
+          min={min}
+          max={max}
+          step={step}
           placeholder={placeholder}
           disabled={disabled}
           required={required}

@@ -1,15 +1,24 @@
 # Use cases тренировок: бег и тренажёрный зал.
 
 import math
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from app.application.dtos import (
     CreateWorkoutCommand,
     UpdateWorkoutCommand,
+    WorkoutAggregateDTO,
+    WorkoutDetailDTO,
     WorkoutDTO,
     WorkoutFilters,
+    WorkoutKindSummaryDTO,
+    WorkoutMonthlySummaryDTO,
     WorkoutPageDTO,
+    WorkoutSplitDTO,
+    WorkoutSummaryDTO,
+    WorkoutTotalsDTO,
+    WorkoutTrackDTO,
 )
 from app.application.fingerprint import filters_fingerprint
 from app.application.observability import Logger, Tracer
@@ -24,10 +33,38 @@ from app.application.use_cases.common import (
 )
 from app.core.exceptions import DomainError
 from app.core.time import now_utc
-from app.domain.entities import Workout, WorkoutKind
+from app.domain.entities import Workout, WorkoutKind, WorkoutTrack
 
-_RUNNING_DETAIL_KEYS = {"heart_rate_avg", "elevation_gain_m", "rpe"}
+_CARDIO_DETAIL_KEYS = {"heart_rate_avg", "elevation_gain_m", "rpe"}
 _GYM_DETAIL_KEYS = {"rpe", "exercises"}
+_SUMMARY_MONTHS = 6
+
+
+@dataclass
+class _WorkoutAccumulator:
+    workouts_count: int = 0
+    duration_minutes: int = 0
+    distance_km: float = 0.0
+    calories: int = 0
+
+    def add(self, row: WorkoutAggregateDTO) -> None:
+        self.workouts_count += row.workouts_count
+        self.duration_minutes += row.duration_minutes
+        self.distance_km += row.distance_km
+        self.calories += row.calories
+
+
+def _summary_months(now: datetime) -> list[str]:
+    keys: list[str] = []
+    year, month = now.year, now.month
+    for _ in range(_SUMMARY_MONTHS):
+        keys.append(f"{year:04d}-{month:02d}")
+        month -= 1
+        if month == 0:
+            month = 12
+            year -= 1
+    keys.reverse()
+    return keys
 
 
 def _to_dto(workout: Workout) -> WorkoutDTO:
@@ -44,11 +81,41 @@ def _to_dto(workout: Workout) -> WorkoutDTO:
         notes=workout.notes,
         created_at=workout.created_at,
         updated_at=workout.updated_at,
+        title=workout.title,
+        source=workout.source,
+        external_id=workout.external_id,
+        imported_at=workout.imported_at,
+        moving_time_seconds=workout.moving_time_seconds,
+        average_heart_rate=workout.average_heart_rate,
+        max_heart_rate=workout.max_heart_rate,
+        elevation_gain_m=workout.elevation_gain_m,
+        average_speed_kmh=workout.average_speed_kmh,
+        max_speed_kmh=workout.max_speed_kmh,
+    )
+
+
+def _track_to_dto(track: WorkoutTrack) -> WorkoutTrackDTO:
+    return WorkoutTrackDTO(
+        route=track.route,
+        samples=track.samples,
+        splits=[
+            WorkoutSplitDTO(
+                index=split.index,
+                distance_km=split.distance_km,
+                duration_seconds=split.duration_seconds,
+                pace_seconds_per_km=split.pace_seconds_per_km,
+                average_heart_rate=split.average_heart_rate,
+            )
+            for split in track.splits
+        ],
+        has_gps=track.has_gps,
+        point_count=track.point_count,
+        file_name=track.file_name,
     )
 
 
 def _validate_details(kind: WorkoutKind, details: dict[str, object]) -> None:
-    allowed = _RUNNING_DETAIL_KEYS if kind == WorkoutKind.RUNNING else _GYM_DETAIL_KEYS
+    allowed = _GYM_DETAIL_KEYS if kind == WorkoutKind.GYM else _CARDIO_DETAIL_KEYS
     if not set(details).issubset(allowed):
         raise validation_error("details", "Недопустимые поля деталей тренировки")
 
@@ -66,7 +133,7 @@ def _normalize_details(
     details: dict[str, object],
 ) -> dict[str, object]:
     _validate_details(kind, details)
-    if kind == WorkoutKind.RUNNING:
+    if kind != WorkoutKind.GYM:
         elevation = details.get("elevation_gain_m")
         if elevation is not None and not _is_finite_number(elevation):
             raise validation_error(
@@ -169,10 +236,12 @@ class CreateWorkoutUseCase:
                 if cmd.kind == WorkoutKind.RUNNING:
                     if distance is None or not _is_finite_number(distance) or distance <= 0:
                         raise validation_error("distance_km", "Значение должно быть больше 0")
-                else:
+                elif cmd.kind == WorkoutKind.GYM:
                     if distance is not None:
                         raise validation_error("distance_km", "Поле недопустимо для зала")
                     volume = _gym_volume(details)
+                else:
+                    raise validation_error("kind", "Вид недоступен для ручного создания")
                 workout = Workout(
                     id=uuid4(),
                     user_id=user_id,
@@ -186,6 +255,7 @@ class CreateWorkoutUseCase:
                     notes=sanitize_optional(cmd.notes, 2000),
                     created_at=now,
                     updated_at=now,
+                    title=sanitize_optional(cmd.title, 150),
                 )
                 await self._workouts.add(workout)
                 result = _to_dto(workout)
@@ -209,7 +279,7 @@ class GetWorkoutUseCase:
         self._logger = logger
         self._tracer = tracer
 
-    async def execute(self, user_id: UUID, workout_id: UUID) -> WorkoutDTO:
+    async def execute(self, user_id: UUID, workout_id: UUID) -> WorkoutDetailDTO:
         self._logger.info(
             "get_workout.entering",
             user_id=str(user_id),
@@ -217,6 +287,7 @@ class GetWorkoutUseCase:
         )
         with self._tracer.start_as_current_span("use_case.get_workout"):
             workout = await self._workouts.get_by_id(workout_id)
+            track = await self._workouts.get_track(workout_id) if workout is not None else None
         if workout is None or workout.user_id != user_id:
             raise DomainError("WORKOUT_NOT_FOUND", "Тренировка не найдена", 404)
         self._logger.info(
@@ -224,7 +295,10 @@ class GetWorkoutUseCase:
             user_id=str(user_id),
             workout_id=str(workout_id),
         )
-        return _to_dto(workout)
+        return WorkoutDetailDTO(
+            workout=_to_dto(workout),
+            track=_track_to_dto(track) if track is not None else None,
+        )
 
 
 class ListWorkoutsUseCase:
@@ -273,6 +347,7 @@ class ListWorkoutsUseCase:
                 kind=filters.kind,
                 started_from=started_from,
                 started_to=started_to,
+                source=filters.source,
             )
             filters_hash = filters_fingerprint(asdict(normalized))
             after = decode_workout_cursor(cursor) if cursor is not None else None
@@ -305,6 +380,82 @@ class ListWorkoutsUseCase:
         return result
 
 
+class GetWorkoutSummaryUseCase:
+    """Сводка тренировок пользователя для дашборда: итоги, месяцы, виды."""
+
+    def __init__(
+        self,
+        workouts: WorkoutRepository,
+        logger: Logger,
+        tracer: Tracer,
+    ) -> None:
+        self._workouts = workouts
+        self._logger = logger
+        self._tracer = tracer
+
+    async def execute(self, user_id: UUID) -> WorkoutSummaryDTO:
+        self._logger.info(
+            "get_workout_summary.entering",
+            user_id=str(user_id),
+        )
+        with self._tracer.start_as_current_span("use_case.get_workout_summary"):
+            rows = await self._workouts.aggregate_for_user(user_id)
+            totals = _WorkoutAccumulator()
+            monthly = {key: _WorkoutAccumulator() for key in _summary_months(now_utc())}
+            kinds: dict[WorkoutKind, _WorkoutAccumulator] = {}
+            for row in rows:
+                totals.add(row)
+                month_key = row.month.strftime("%Y-%m")
+                month_bucket = monthly.get(month_key)
+                if month_bucket is not None:
+                    month_bucket.add(row)
+                kind_bucket = kinds.setdefault(row.kind, _WorkoutAccumulator())
+                kind_bucket.add(row)
+            kind_rows = sorted(
+                kinds.items(),
+                key=lambda item: (
+                    -item[1].workouts_count,
+                    -item[1].duration_minutes,
+                    item[0].value,
+                ),
+            )
+            result = WorkoutSummaryDTO(
+                totals=WorkoutTotalsDTO(
+                    workouts_count=totals.workouts_count,
+                    duration_minutes=totals.duration_minutes,
+                    distance_km=round(totals.distance_km, 2),
+                    calories=totals.calories,
+                ),
+                monthly=[
+                    WorkoutMonthlySummaryDTO(
+                        month=key,
+                        workouts_count=value.workouts_count,
+                        duration_minutes=value.duration_minutes,
+                        distance_km=round(value.distance_km, 2),
+                        calories=value.calories,
+                    )
+                    for key, value in monthly.items()
+                ],
+                kinds=[
+                    WorkoutKindSummaryDTO(
+                        kind=kind,
+                        workouts_count=value.workouts_count,
+                        duration_minutes=value.duration_minutes,
+                        distance_km=round(value.distance_km, 2),
+                        calories=value.calories,
+                    )
+                    for kind, value in kind_rows
+                ],
+            )
+        self._logger.info(
+            "get_workout_summary.completed",
+            user_id=str(user_id),
+            workouts_count=result.totals.workouts_count,
+            kinds_count=len(result.kinds),
+        )
+        return result
+
+
 class UpdateWorkoutUseCase:
     def __init__(
         self,
@@ -329,7 +480,7 @@ class UpdateWorkoutUseCase:
             user_id=str(user_id),
             workout_id=str(workout_id),
             kind=cmd.kind.value,
-            changed_fields=sorted(cmd.fields_set),
+            changed_count=len(cmd.fields_set),
         )
         with self._tracer.start_as_current_span("use_case.update_workout"):
             async with self._uow.transaction():
@@ -357,6 +508,9 @@ class UpdateWorkoutUseCase:
                 notes = workout.notes
                 if "notes" in cmd.fields_set:
                     notes = sanitize_optional(cmd.notes, 2000)
+                title = workout.title
+                if "title" in cmd.fields_set:
+                    title = sanitize_optional(cmd.title, 150)
                 distance = workout.distance_km
                 if "distance_km" in cmd.fields_set:
                     if workout.kind == WorkoutKind.GYM:
@@ -382,6 +536,7 @@ class UpdateWorkoutUseCase:
                     duration_minutes=duration,
                     calories=calories,
                     notes=notes,
+                    title=title,
                     distance_km=distance,
                     total_volume_kg=volume,
                     details=details,

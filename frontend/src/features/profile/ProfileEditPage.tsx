@@ -1,16 +1,19 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/auth-context'
 import { FormField } from '../../shared/components/FormField'
 import { SelectField } from '../../shared/components/SelectField'
+import { useForm } from '../../shared/forms/useForm'
 import { clientLogger } from '../../shared/logging/clientLogger'
 import { mapProfileError } from './profileErrors'
+import { getRankingMeta, isAbortError } from '../rankings/rankingsApi'
 import {
   applyRegionSelection,
   applyRepublicSelection,
   buildProfileUpdate,
   hasProfileChanges,
   profileToFormValues,
+  reconcileCountryGeography,
 } from './profileForm'
 import {
   getCityOptions,
@@ -20,23 +23,107 @@ import {
   subjectValue,
 } from './geography'
 import { getTimeZoneOptions } from './timeZones'
-import type {
-  ProfileErrors,
-  ProfileField,
-  ProfileFormValues,
-} from './types'
+import type { ProfileField, ProfileFormValues } from './types'
 import { validateProfile } from './validation'
 import './profile.css'
 
 export function ProfileEditPage() {
   const { profile, updateProfile } = useAuth()
   const navigate = useNavigate()
-  const [values, setValues] = useState<ProfileFormValues>(() =>
-    profileToFormValues(profile),
+  const [geographyNotice, setGeographyNotice] = useState<string | null>(null)
+  const [categoryOptions, setCategoryOptions] = useState(
+    () => {
+      const current = profile?.category
+      return current
+        ? [{ value: current.code, label: current.name }]
+        : []
+    },
   )
-  const [errors, setErrors] = useState<ProfileErrors>({})
-  const [formError, setFormError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
+  const [categoriesLoading, setCategoriesLoading] = useState(true)
+  const [categoriesUnavailable, setCategoriesUnavailable] = useState(false)
+  const [committedCountry, setCommittedCountry] = useState(
+    () => profile?.country ?? '',
+  )
+  const {
+    values,
+    setValues,
+    errors,
+    formError,
+    submitting,
+    updateField,
+    validateField,
+    clearErrors,
+    handleSubmit,
+  } = useForm<ProfileFormValues, ProfileField>({
+    initialValues: profileToFormValues(profile),
+    validate: validateProfile,
+    onSubmit: async (current) => {
+      await updateProfile(buildProfileUpdate(current, profile))
+      navigate('/profile', { replace: true, state: { saved: true } })
+    },
+    mapError: mapProfileError,
+    beforeSubmit: (current) => {
+      const reconciled = reconcileCountryGeography(current, committedCountry)
+      setCommittedCountry(current.country)
+      if (reconciled.changed) {
+        setValues(reconciled.values)
+        clearErrors(['country', 'region', 'republic', 'city'])
+        setGeographyNotice(reconciled.message)
+        return false
+      }
+      if (!hasProfileChanges(buildProfileUpdate(current, profile))) {
+        clientLogger.info('profile.edit_skipped_no_changes')
+        return false
+      }
+      return true
+    },
+    events: {
+      submitted: 'profile.edit_submitted',
+      validationFailed: 'profile.edit_validation_failed',
+      fieldInvalid: 'profile.edit_field_invalid',
+      failed: 'profile.update_failed',
+    },
+  })
+
+  useEffect(() => {
+    clientLogger.info('profile.edit_opened')
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    getRankingMeta(controller.signal)
+      .then((meta) => {
+        if (!active) {
+          return
+        }
+        const options = meta.categories.map((category) => ({
+          value: category.code,
+          label: category.name,
+        }))
+        const current = profile?.category
+        if (current && !options.some((option) => option.value === current.code)) {
+          options.push({ value: current.code, label: current.name })
+        }
+        setCategoryOptions(options)
+        setCategoriesUnavailable(false)
+      })
+      .catch((loadError: unknown) => {
+        if (isAbortError(loadError) || !active) {
+          return
+        }
+        setCategoriesUnavailable(true)
+      })
+      .finally(() => {
+        if (active) {
+          setCategoriesLoading(false)
+        }
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [profile?.category])
 
   const timeZoneOptions = useMemo(
     () => getTimeZoneOptions(profile?.time_zone ?? null),
@@ -60,116 +147,72 @@ export function ProfileEditPage() {
     return null
   }
 
-  const updateField = (field: ProfileField, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }))
-    setErrors((current) => {
-      if (!current[field]) {
-        return current
-      }
-      const next = { ...current }
-      delete next[field]
-      return next
-    })
-    setFormError(null)
-  }
-
-  const clearErrors = (fields: ProfileField[]) => {
-    setErrors((current) => {
-      const next = { ...current }
-      let changed = false
-      for (const field of fields) {
-        if (next[field]) {
-          delete next[field]
-          changed = true
-        }
-      }
-      return changed ? next : current
-    })
-    setFormError(null)
-  }
-
   const handleSubjectChange = (value: string) => {
     clientLogger.info('profile.geography_subject_changed')
     const selection = parseSubjectValue(value)
-    setValues((current) => {
-      if (!selection) {
-        return { ...current, region: '', republic: '', city: '' }
-      }
-      return selection.kind === 'republic'
-        ? applyRepublicSelection(current, selection.value)
-        : applyRegionSelection(current, selection.value)
-    })
+    const next = !selection
+      ? { ...values, region: '', republic: '', city: '' }
+      : selection.kind === 'republic'
+        ? applyRepublicSelection(values, selection.value)
+        : applyRegionSelection(values, selection.value)
+    setValues(next)
     clearErrors(['country', 'region', 'republic', 'city'])
+    setGeographyNotice(
+      values.city && !next.city
+        ? 'Город очищен: он не относится к выбранному региону.'
+        : null,
+    )
   }
 
   const handleManualRegionChange = (value: string) => {
-    clientLogger.info('profile.geography_region_changed')
-    setValues((current) => {
-      const currentDisplayed = current.region || current.republic
-      return {
-        ...current,
-        region: value,
-        republic: '',
-        city: value === currentDisplayed ? current.city : '',
-      }
-    })
+    setValues((current) => ({ ...current, region: value, republic: '' }))
     clearErrors(['country', 'region', 'republic', 'city'])
+    setGeographyNotice(null)
+  }
+
+  const handleCountryChange = (value: string) => {
+    setGeographyNotice(null)
+    updateField('country', value)
+  }
+
+  const handleCountryBlur = () => {
+    if (values.country !== committedCountry) {
+      clientLogger.info('profile.geography_country_changed')
+    }
+    validateField(['country'])
+    const reconciled = reconcileCountryGeography(values, committedCountry)
+    setCommittedCountry(values.country)
+    if (!reconciled.changed) {
+      return
+    }
+    setValues(reconciled.values)
+    clearErrors(['country', 'region', 'republic', 'city'])
+    setGeographyNotice(reconciled.message)
   }
 
   const handleCityChange = (value: string) => {
-    clientLogger.info('profile.geography_city_changed')
+    if (russianLists) {
+      clientLogger.info('profile.geography_city_changed')
+    }
     updateField('city', value)
+    setGeographyNotice(null)
+  }
+
+  const handleManualRegionBlur = () => {
+    clientLogger.info('profile.geography_region_changed')
+    validateField(['region', 'republic'])
+  }
+
+  const handleCityBlur = () => {
+    if (!russianLists) {
+      clientLogger.info('profile.geography_city_changed')
+    }
+    validateField(['city'])
   }
 
   const handleTimeZoneChange = (value: string) => {
     clientLogger.info('profile.time_zone_changed')
     updateField('timeZone', value)
-  }
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    clientLogger.info('profile.edit_submitted')
-    const nextErrors = validateProfile(values)
-    setErrors(nextErrors)
-    setFormError(null)
-    if (Object.keys(nextErrors).length > 0) {
-      clientLogger.warn('profile.edit_validation_failed', {
-        fields: Object.keys(nextErrors).join(','),
-      })
-      return
-    }
-    if (!hasProfileChanges(updateInput)) {
-      clientLogger.info('profile.edit_skipped_no_changes')
-      return
-    }
-
-    setSubmitting(true)
-    try {
-      await updateProfile(updateInput)
-      navigate('/profile', { replace: true, state: { saved: true } })
-    } catch (error) {
-      const mapped = mapProfileError(error)
-      setErrors(mapped.fieldErrors)
-      setFormError(mapped.message ?? null)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const validateField = (field: ProfileField) => {
-    const next = validateProfile(values)
-    if (next[field]) {
-      clientLogger.warn('profile.edit_field_invalid', { field })
-    }
-    setErrors((current) => {
-      const updated = { ...current }
-      if (next[field]) {
-        updated[field] = next[field]
-      } else {
-        delete updated[field]
-      }
-      return updated
-    })
   }
 
   return (
@@ -200,14 +243,64 @@ export function ProfileEditPage() {
             {formError}
           </div>
         ) : null}
+        {geographyNotice ? (
+          <div className="form-notice" role="status">
+            {geographyNotice}
+          </div>
+        ) : null}
+        {categoriesUnavailable ? (
+          <div className="form-notice" role="status">
+            Не удалось загрузить список категорий. Текущая категория
+            сохранена, изменить её сейчас нельзя.
+          </div>
+        ) : null}
 
         <div className="profile-form-grid">
+          <FormField
+            name="lastName"
+            label="Фамилия"
+            value={values.lastName}
+            onChange={(value) => updateField('lastName', value)}
+            onBlur={() => validateField(['lastName'])}
+            error={errors.lastName}
+            placeholder="Например, Иванов"
+            autoComplete="family-name"
+            disabled={submitting}
+            required={false}
+            maxLength={100}
+          />
+          <FormField
+            name="firstName"
+            label="Имя"
+            value={values.firstName}
+            onChange={(value) => updateField('firstName', value)}
+            onBlur={() => validateField(['firstName'])}
+            error={errors.firstName}
+            placeholder="Например, Иван"
+            autoComplete="given-name"
+            disabled={submitting}
+            required={false}
+            maxLength={100}
+          />
+          <FormField
+            name="middleName"
+            label="Отчество"
+            value={values.middleName}
+            onChange={(value) => updateField('middleName', value)}
+            onBlur={() => validateField(['middleName'])}
+            error={errors.middleName}
+            placeholder="Например, Иванович"
+            autoComplete="additional-name"
+            disabled={submitting}
+            required={false}
+            maxLength={100}
+          />
           <FormField
             name="country"
             label="Страна"
             value={values.country}
-            onChange={(value) => updateField('country', value)}
-            onBlur={() => validateField('country')}
+            onChange={handleCountryChange}
+            onBlur={handleCountryBlur}
             error={errors.country}
             placeholder="Например, Россия"
             autoComplete="country-name"
@@ -228,6 +321,7 @@ export function ProfileEditPage() {
                 label="Регион"
                 value={selectedSubject}
                 onChange={handleSubjectChange}
+                onBlur={() => validateField(['region', 'republic'])}
                 options={subjectOptions}
                 error={errors.region || errors.republic}
                 hint="Область, край, республика или город федерального значения."
@@ -239,6 +333,7 @@ export function ProfileEditPage() {
                 label="Город"
                 value={values.city}
                 onChange={handleCityChange}
+                onBlur={handleCityBlur}
                 options={cityOptions}
                 error={errors.city}
                 hint={
@@ -260,7 +355,7 @@ export function ProfileEditPage() {
                 error={errors.region || errors.republic}
                 placeholder="Например, Московская область или Татарстан"
                 autoComplete="address-level1"
-                onBlur={() => validateField('region')}
+                onBlur={handleManualRegionBlur}
                 disabled={submitting}
                 required={false}
                 missing={!values.region.trim() && !values.republic.trim()}
@@ -274,7 +369,7 @@ export function ProfileEditPage() {
                 error={errors.city}
                 placeholder="Например, Москва"
                 autoComplete="address-level2"
-                onBlur={() => validateField('city')}
+                onBlur={handleCityBlur}
                 disabled={submitting}
                 required={false}
                 missing={!values.city.trim()}
@@ -288,11 +383,28 @@ export function ProfileEditPage() {
               label="Часовой пояс"
               value={values.timeZone}
               onChange={handleTimeZoneChange}
+              onBlur={() => validateField(['timeZone'])}
               options={timeZoneOptions}
               error={errors.timeZone}
               hint="Помогает показывать время событий в вашем часовом поясе."
               disabled={submitting}
               missing={!values.timeZone}
+            />
+          </div>
+          <div className="profile-form-full">
+            <SelectField
+              name="category"
+              label="Категория участника"
+              value={values.category}
+              onChange={(value) => updateField('category', value)}
+              onBlur={() => validateField(['category'])}
+              options={categoryOptions}
+              error={errors.category}
+              hint="Влияет на коэффициент в рейтинге. Статусы МС и КМС можно выбрать здесь."
+              disabled={
+                submitting || categoriesLoading || categoriesUnavailable
+              }
+              missing={!values.category}
             />
           </div>
         </div>

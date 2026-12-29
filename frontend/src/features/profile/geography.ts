@@ -3,7 +3,7 @@ import {
   CITIES,
   REGIONS,
   type GeographyRegionData,
-} from './geography-data'
+} from '../../shared/geography/russian-geography'
 import { republicLabel } from './regionFormat'
 
 export const RUSSIA_COUNTRY = 'Россия'
@@ -55,14 +55,43 @@ export function parseSubjectValue(value: string): SubjectSelection | null {
   return null
 }
 
-export function subjectValue(region: string, republic: string): string {
+export function findSubjectSelection(
+  region: string,
+  republic: string,
+): SubjectSelection | null {
   if (region) {
-    return `region:${region}`
+    const regionItem = REGIONS.find(
+      (item) => !isRepublic(item) && item.fullname === region,
+    )
+    if (regionItem) {
+      return { kind: 'region', value: regionItem.fullname }
+    }
+    const republicItem = REGIONS.find(
+      (item) => isRepublic(item) && item.name === region,
+    )
+    if (republicItem) {
+      return { kind: 'republic', value: republicItem.name }
+    }
   }
   if (republic) {
-    return `republic:${republic}`
+    const republicItem = REGIONS.find(
+      (item) => isRepublic(item) && item.name === republic,
+    )
+    if (republicItem) {
+      return { kind: 'republic', value: republicItem.name }
+    }
   }
-  return ''
+  return null
+}
+
+export function subjectValue(region: string, republic: string): string {
+  const known = findSubjectSelection(region, republic)
+  if (known) {
+    return known.kind === 'republic'
+      ? `republic:${known.value}`
+      : `region:${known.value}`
+  }
+  return region ? `region:${region}` : republic ? `republic:${republic}` : ''
 }
 
 export function getSubjectOptions(
@@ -128,4 +157,20 @@ export function getCityOptions(
     .sort((left, right) => left.localeCompare(right, 'ru'))
     .map((name) => ({ value: name, label: name }))
   return withEmptyOption(includeCurrent(options, current))
+}
+
+export function isCityValidForSubject(
+  region: string,
+  republic: string,
+  city: string,
+): boolean {
+  if (!city) {
+    return false
+  }
+  const codes = new Set(
+    selectedRegions(region, republic).map((item) => item.code),
+  )
+  return CITIES.some(
+    (item) => codes.has(item.regionCode) && item.name === city,
+  )
 }

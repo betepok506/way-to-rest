@@ -13,16 +13,20 @@ from pydantic import (
     model_validator,
 )
 
-from app.domain.entities import WorkoutKind
+from app.domain.entities import WorkoutKind, WorkoutSource
 from app.presentation.schemas.common import prepare_datetime
 
 
-class RunningWorkoutDetails(BaseModel):
+class CardioWorkoutDetails(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
 
     heart_rate_avg: int | None = Field(default=None, ge=30, le=250)
     elevation_gain_m: float | None = Field(default=None, ge=0)
     rpe: int | None = Field(default=None, ge=1, le=10)
+
+
+# Историческое имя для RUNNING; схема одинакова для всех кардио-видов.
+RunningWorkoutDetails = CardioWorkoutDetails
 
 
 class GymSet(BaseModel):
@@ -59,8 +63,9 @@ class CreateRunningWorkoutRequest(BaseModel):
     duration_minutes: int = Field(gt=0)
     calories: int | None = Field(default=None, ge=0)
     distance_km: float = Field(gt=0)
-    details: RunningWorkoutDetails = Field(default_factory=RunningWorkoutDetails)
+    details: CardioWorkoutDetails = Field(default_factory=CardioWorkoutDetails)
     notes: str | None = Field(default=None, max_length=2000)
+    title: str | None = Field(default=None, max_length=150)
 
     @field_validator("started_at", mode="before")
     @classmethod
@@ -77,6 +82,7 @@ class CreateGymWorkoutRequest(BaseModel):
     calories: int | None = Field(default=None, ge=0)
     details: GymWorkoutDetails
     notes: str | None = Field(default=None, max_length=2000)
+    title: str | None = Field(default=None, max_length=150)
 
     @field_validator("started_at", mode="before")
     @classmethod
@@ -90,7 +96,7 @@ CreateWorkoutRequest = Annotated[
 ]
 
 
-class UpdateRunningWorkoutRequest(BaseModel):
+class UpdateCardioWorkoutRequest(BaseModel):
     model_config = ConfigDict(
         strict=True,
         extra="forbid",
@@ -98,13 +104,14 @@ class UpdateRunningWorkoutRequest(BaseModel):
         allow_inf_nan=False,
     )
 
-    kind: Literal["RUNNING"]
+    kind: Literal["RUNNING", "CYCLING", "SWIMMING", "WALKING", "HIKING", "OTHER"]
     started_at: datetime | None = None
     duration_minutes: int | None = Field(default=None, gt=0)
     calories: int | None = Field(default=None, ge=0)
     distance_km: float | None = Field(default=None, gt=0)
-    details: RunningWorkoutDetails | None = None
+    details: CardioWorkoutDetails | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    title: str | None = Field(default=None, max_length=150)
 
     @field_validator("started_at", mode="before")
     @classmethod
@@ -112,7 +119,7 @@ class UpdateRunningWorkoutRequest(BaseModel):
         return prepare_datetime(value)
 
     @model_validator(mode="after")
-    def _validate_patch(self) -> "UpdateRunningWorkoutRequest":
+    def _validate_patch(self) -> "UpdateCardioWorkoutRequest":
         for field in ("started_at", "duration_minutes", "distance_km", "details"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"Поле {field} обязательно")
@@ -128,6 +135,7 @@ class UpdateGymWorkoutRequest(BaseModel):
     calories: int | None = Field(default=None, ge=0)
     details: GymWorkoutDetails | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    title: str | None = Field(default=None, max_length=150)
 
     @field_validator("started_at", mode="before")
     @classmethod
@@ -143,15 +151,16 @@ class UpdateGymWorkoutRequest(BaseModel):
 
 
 UpdateWorkoutRequest = Annotated[
-    UpdateRunningWorkoutRequest | UpdateGymWorkoutRequest,
+    UpdateCardioWorkoutRequest | UpdateGymWorkoutRequest,
     Field(discriminator="kind"),
 ]
 
 
 class WorkoutListParams(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=False)
 
     kind: WorkoutKind | None = None
+    source: WorkoutSource | None = None
     started_from: datetime | None = None
     started_to: datetime | None = None
     limit: int = Field(default=20, ge=1, le=100)
@@ -179,36 +188,78 @@ class WorkoutResponse(BaseModel):
     id: UUID
     user_id: UUID
     kind: WorkoutKind
+    title: str | None
+    source: WorkoutSource
+    imported_at: datetime | None
     started_at: datetime
     duration_minutes: int
+    moving_time_seconds: int | None
     calories: int | None
     distance_km: float | None
     total_volume_kg: float | None
-    details: RunningWorkoutDetails | GymWorkoutDetails
+    elevation_gain_m: float | None
+    average_heart_rate: int | None
+    max_heart_rate: int | None
+    average_speed_kmh: float | None
+    max_speed_kmh: float | None
+    details: CardioWorkoutDetails | GymWorkoutDetails
     notes: str | None
     created_at: datetime
     updated_at: datetime
 
     @model_validator(mode="after")
     def _validate_details_kind(self) -> "WorkoutResponse":
-        if self.kind == WorkoutKind.RUNNING and not isinstance(
-            self.details,
-            RunningWorkoutDetails,
-        ):
-            raise ValueError("Для RUNNING нужны детали бега")
         if self.kind == WorkoutKind.GYM and not isinstance(
             self.details,
             GymWorkoutDetails,
         ):
             raise ValueError("Для GYM нужны детали зала")
+        if self.kind != WorkoutKind.GYM and not isinstance(
+            self.details,
+            CardioWorkoutDetails,
+        ):
+            raise ValueError("Для кардио-вида нужны кардио-детали")
         return self
 
     @field_serializer("details")
     def _serialize_details(
         self,
-        details: RunningWorkoutDetails | GymWorkoutDetails,
+        details: CardioWorkoutDetails | GymWorkoutDetails,
     ) -> dict[str, object]:
         return details.model_dump(exclude_none=True)
+
+
+class WorkoutSplitResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    index: int
+    distance_km: float
+    duration_seconds: int
+    pace_seconds_per_km: float | None
+    average_heart_rate: int | None
+
+
+class WorkoutTrackResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    route: list[list[float]]
+    samples: dict[str, list[float | int | None]]
+    splits: list[WorkoutSplitResponse]
+    has_gps: bool
+    point_count: int
+    file_name: str | None
+
+
+class WorkoutDetailResponse(WorkoutResponse):
+    track: WorkoutTrackResponse | None
+
+
+class WorkoutImportResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    workout: WorkoutDetailResponse
+    already_imported: bool
+    warnings: list[str]
 
 
 class WorkoutPageResponse(BaseModel):
@@ -217,3 +268,40 @@ class WorkoutPageResponse(BaseModel):
     items: list[WorkoutResponse]
     next_cursor: str | None
     has_more: bool
+
+
+class WorkoutTotalsResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    workouts_count: int = Field(ge=0)
+    duration_minutes: int = Field(ge=0)
+    distance_km: float = Field(ge=0)
+    calories: int = Field(ge=0)
+
+
+class WorkoutMonthlySummaryResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    workouts_count: int = Field(ge=0)
+    duration_minutes: int = Field(ge=0)
+    distance_km: float = Field(ge=0)
+    calories: int = Field(ge=0)
+
+
+class WorkoutKindSummaryResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    kind: WorkoutKind
+    workouts_count: int = Field(ge=0)
+    duration_minutes: int = Field(ge=0)
+    distance_km: float = Field(ge=0)
+    calories: int = Field(ge=0)
+
+
+class WorkoutSummaryResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    totals: WorkoutTotalsResponse
+    monthly: list[WorkoutMonthlySummaryResponse]
+    kinds: list[WorkoutKindSummaryResponse]

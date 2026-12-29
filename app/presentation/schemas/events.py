@@ -1,27 +1,16 @@
 # FEAT-001: Pydantic V2-схемы событий, участников и справочника видов спорта.
 
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.entities import (
     AccessType,
     EventSortField,
     ParticipantStatus,
     SortOrder,
-)
-
-_REQUIRED_UPDATE_FIELDS = (
-    "name",
-    "description",
-    "sport_type_id",
-    "access_type",
-    "starts_at",
-    "ends_at",
-    "address",
-    "latitude",
-    "longitude",
 )
 
 
@@ -97,12 +86,6 @@ class CreateEventRequest(BaseModel):
     def _validate_access_type(cls, value: object) -> object:
         return _prepare_access_type(value)
 
-    @model_validator(mode="after")
-    def _validate_time_range(self) -> "CreateEventRequest":
-        if self.starts_at >= self.ends_at:
-            raise ValueError("ends_at должно быть больше starts_at")
-        return self
-
 
 class UpdateEventRequest(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
@@ -137,29 +120,16 @@ class UpdateEventRequest(BaseModel):
     def _validate_access_type(cls, value: object) -> object:
         return _prepare_access_type(value)
 
-    @model_validator(mode="after")
-    def _validate_patch(self) -> "UpdateEventRequest":
-        for field in _REQUIRED_UPDATE_FIELDS:
-            if field in self.model_fields_set and getattr(self, field) is None:
-                raise ValueError(f"Поле {field} обязательно")
-        if (
-            self.starts_at is not None
-            and self.ends_at is not None
-            and self.starts_at >= self.ends_at
-        ):
-            raise ValueError("ends_at должно быть больше starts_at")
-        return self
-
 
 class PageParams(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=False)
 
     limit: int = Field(default=20, ge=1, le=100)
     cursor: str | None = Field(default=None, max_length=4096)
 
 
 class EventListParams(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", strict=False, str_strip_whitespace=True)
 
     q: str | None = Field(default=None, min_length=1, max_length=100)
     sport_type_id: UUID | None = None
@@ -179,48 +149,6 @@ class EventListParams(BaseModel):
     order: SortOrder = SortOrder.ASC
     limit: int = Field(default=20, ge=1, le=100)
     cursor: str | None = Field(default=None, max_length=4096)
-
-    @field_validator("time_from", "time_to", mode="before")
-    @classmethod
-    def _validate_datetime(cls, value: object) -> object:
-        return _prepare_datetime(value)
-
-    @model_validator(mode="after")
-    def _validate_query(self) -> "EventListParams":
-        circle_values = (self.latitude, self.longitude, self.radius_km)
-        bbox_values = (
-            self.min_latitude,
-            self.min_longitude,
-            self.max_latitude,
-            self.max_longitude,
-        )
-        has_circle = any(value is not None for value in circle_values)
-        has_bbox = any(value is not None for value in bbox_values)
-        if has_circle and not all(value is not None for value in circle_values):
-            raise ValueError("latitude, longitude и radius_km задаются вместе")
-        if has_bbox and not all(value is not None for value in bbox_values):
-            raise ValueError("Границы bbox задаются вместе")
-        if has_circle and has_bbox:
-            raise ValueError("Геофильтр circle и bbox нельзя задавать одновременно")
-        if (
-            self.min_latitude is not None
-            and self.max_latitude is not None
-            and self.min_latitude >= self.max_latitude
-        ):
-            raise ValueError("max_latitude должен быть больше min_latitude")
-        if (
-            self.min_longitude is not None
-            and self.max_longitude is not None
-            and self.min_longitude >= self.max_longitude
-        ):
-            raise ValueError("max_longitude должен быть больше min_longitude")
-        if (
-            self.time_from is not None
-            and self.time_to is not None
-            and self.time_from >= self.time_to
-        ):
-            raise ValueError("time_to должно быть больше time_from")
-        return self
 
 
 class SportTypeResponse(BaseModel):
@@ -290,11 +218,13 @@ class ParticipationResponse(BaseModel):
 
 
 class EventParticipantResponse(BaseModel):
+    """Активный участник: список возвращает только статус GOING."""
+
     model_config = ConfigDict(strict=True, extra="forbid")
 
     user_id: UUID
     username: str
-    status: ParticipantStatus
+    status: Literal["GOING"]
     created_at: datetime
 
 
